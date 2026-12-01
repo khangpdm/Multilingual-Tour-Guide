@@ -46,12 +46,11 @@ Run the UI separately from `Frontend/Admin` using `npm run dev`. Keep `VITE_API_
 
 ### Edge TTS for local Admin
 
-Set `TTS_PROVIDER=edge-tts` in `Backend/.env` and keep the loopback
-`TTS_ENDPOINT=http://127.0.0.1:8001/speech` and existing `TTS_API_KEY`.
-Install dependencies from `requirements-local-tts.txt` and run
-`python start_local.py` from `Backend`. The Admin adapter and Mobile worker
-use the same voice mapping. Backend needs Internet access for synthesis.
-`TTS_API_KEY` protects the local adapter and is not sent to Edge TTS.
+Set `TTS_PROVIDER=edge-tts` in `Backend/.env` or in the deployed backend
+environment. Install `requirements.txt` and run `python start_local.py` from
+`Backend` or start `app.main:app` with Uvicorn. The backend calls Edge TTS
+directly over the Internet, using the same voice mapping as the Mobile worker.
+This mode requires neither `TTS_ENDPOINT`, `TTS_API_KEY`, nor port 8001.
 
 ### Google Cloud Text-to-Speech from local Admin
 
@@ -89,8 +88,8 @@ Install the optional dependencies from `Backend`:
 .\.venv\Scripts\python.exe -m pip install -r requirements-local-tts.txt
 ```
 
-Set `TTS_ENDPOINT=http://127.0.0.1:8001/speech` and a random `TTS_API_KEY` in
-`Backend/.env` (see `.env.tts.example`). Both servers read the same local secret;
+Set `TTS_PROVIDER=windows-local`, `TTS_ENDPOINT=http://127.0.0.1:8001/speech`
+and a random `TTS_API_KEY` in `Backend/.env`. Both servers read the same local secret;
 restart both after changes. Never put this key in frontend variables or Git.
 Start both backend and TTS with one command from the repository root:
 
@@ -197,7 +196,7 @@ Media endpoints under `/admin/assets` require `poi.view`. QR PNG generation is a
 
 ## Audio provider and tasks
 
-MP3 upload and playback work without a TTS provider. To enable generation, configure `TTS_ENDPOINT` to a trusted adapter that accepts `POST {"text": "...", "language": "vi"}` and returns raw MP3 bytes. HTTPS is required except for loopback development; redirects are rejected. Optional `TTS_API_KEY` is sent as a Bearer token. Never expose it via Vite. The adapter, provider account and any charges are not provisioned by this code. The endpoint receives the selected narration script; configure it only for an approved provider.
+MP3 upload and playback work without a TTS provider. For direct generation, set `TTS_PROVIDER=edge-tts`. For an HTTP adapter, configure `TTS_ENDPOINT` to a trusted service that accepts `POST {"text": "...", "language": "vi"}` and returns raw MP3 bytes. HTTPS is required except for loopback development; redirects are rejected. Optional `TTS_API_KEY` is sent as a Bearer token. Never expose it via Vite. The adapter, provider account and any charges are not provisioned by this code. The endpoint receives the selected narration script; configure it only for an approved provider.
 
 Tasks persist in `audio_tasks`, support retry/cancel and protect uploaded MP3s unless overwrite is explicitly selected. A result is discarded if the script/audio changes while synthesis runs. Editing a script clears its stale TTS audio, but preserves uploaded audio for manual review. Translation is manual: generate speech from each locale's saved script.
 

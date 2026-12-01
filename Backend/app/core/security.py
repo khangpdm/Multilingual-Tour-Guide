@@ -4,10 +4,11 @@ import hmac
 import bcrypt
 from fastapi import Depends, Request
 
-from app.core.config import COOKIE, MANAGEMENT_PERMISSIONS, PERMISSIONS, settings
+from app.core.config import COOKIE, MANAGEMENT_PERMISSIONS, PERMISSIONS
 from app.core.utils import fail, now, public
 from app.db.connection import database
 from app.modules.auth.sessions import credential_fingerprint
+from app.services.admin_tts import tts_available
 
 
 def password_hash(password, salt=None):
@@ -68,4 +69,4 @@ def require(permission):
 
 def session_response(user):
     fields = {"user_id", "username", "email", "full_name", "role_id", "status", "last_login_at", "created_at", "updated_at"}
-    return {"user": public({key: value for key, value in user.items() if key in fields}), "permissions": user_permissions(user), "capabilities": {"local_database": True, "media_uploads": True, "audio_tasks": True, "tts": bool(settings.get("TTS_ENDPOINT")), "offline_packs": True, "permission_catalog": list(PERMISSIONS)}}
+    return {"user": public({key: value for key, value in user.items() if key in fields}), "permissions": user_permissions(user), "capabilities": {"local_database": True, "media_uploads": True, "audio_tasks": True, "tts": tts_available(), "offline_packs": True, "permission_catalog": list(PERMISSIONS)}}
