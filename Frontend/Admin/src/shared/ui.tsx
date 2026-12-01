@@ -3,7 +3,18 @@ import { X } from 'lucide-react'
 import { useAdmin } from '../admin/store'
 import { apiBase, apiFetch, responseError } from '../admin/api'
 
-export function Heading({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) { return <div className="page-heading"><div><p className="eyebrow">MULTILINGUAL TOUR GUIDE / QUẢN TRỊ</p><h1>{title}</h1><p className="page-subtitle">{detail}</p></div><div className="heading-actions">{children}</div></div> }
+export function Heading({ title, detail, eyebrow, children }: { title: string; detail: string; eyebrow?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="page-heading">
+      <div className="page-heading-copy">
+        {eyebrow ? <p className="page-heading-context">{eyebrow}</p> : <p className="eyebrow">MULTILINGUAL TOUR GUIDE</p>}
+        <h1>{title}</h1>
+        <p className="page-subtitle">{detail}</p>
+      </div>
+      {children && <div className="heading-actions">{children}</div>}
+    </div>
+  )
+}
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
 const statusNames: Record<string, string> = { published: 'Công khai', unpublished: 'Đã gỡ công khai', archived: 'Đã lưu trữ', active: 'Hoạt động', deactivated: 'Vô hiệu hóa', locked: 'Đã khóa', pending_activation: 'Chờ kích hoạt', queued: 'Chờ xử lý', processing: 'Đang xử lý', completed: 'Hoàn tất', failed: 'Thất bại', cancelled: 'Đã hủy', inactive: 'Đã tắt', ready: 'Sẵn sàng', pending: 'Đang xử lý', missing: 'Chưa có', low: 'Thấp', medium: 'Trung bình', high: 'Cao', unknown: 'Chưa đủ dữ liệu' }
 export function Status({ value }: { value: string }) { return <span className={`status-badge badge-${['failed', 'locked', 'deactivated', 'unpublished', 'inactive', 'high'].includes(value) ? 'danger' : ['queued', 'processing', 'pending_activation', 'pending', 'medium'].includes(value) ? 'warn' : ['archived', 'cancelled', 'missing', 'unknown'].includes(value) ? 'neutral' : 'ready'}`}><i />{statusNames[value] || value}</span> }

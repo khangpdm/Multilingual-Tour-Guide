@@ -1,10 +1,10 @@
 import { Select } from '@base-ui/react/select'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, MapPin } from 'lucide-react'
 import { AuditEntry } from '../audit/AuditEntry'
 import { toast } from 'sonner'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api } from '../../admin/api'
+import { api, assetUrl } from '../../admin/api'
 import { dateLabel, emptyContent, poiName, stamp, uid, useAdmin } from '../../admin/store'
 import type { Poi } from '../../admin/types'
 import { ContentFields, PoiContentEditor } from './PoiContent'
@@ -30,7 +30,7 @@ export function Pois() {
   return <>
     <Heading title="Địa điểm (POI)" detail="Nội dung tiếng Anh bắt buộc; thay đổi có hiệu lực ngay sau khi lưu.">{can('poi.create') && <button className="primary-button" onClick={() => navigate('/pois/new')}>+ Tạo POI</button>}</Heading>
     <section className="panel">
-      <div className="filter-row">
+      <div className="filter-row poi-filters">
         <input className="select-control" aria-label="Tìm POI" placeholder="Tìm tên địa điểm…" value={query} onChange={event => setQuery(event.target.value)} />
         <select className="select-control" aria-label="Khu vực" value={zone} onChange={event => setZone(event.target.value)}><option value="">Tất cả khu vực</option>{data.zones.map(item => <option key={item.zone_id} value={item.zone_id}>{item.name}</option>)}</select>
         <select className="select-control" aria-label="Trạng thái" value={status} onChange={event => setStatus(event.target.value)}><option value="">Tất cả trạng thái</option><option value="active">Hoạt động</option><option value="archived">Đã lưu trữ</option></select>
@@ -38,12 +38,37 @@ export function Pois() {
         <select className="select-control" aria-label="Sắp xếp" value={sort} onChange={event => setSort(event.target.value)}><option value="updated_at_desc">Mới cập nhật</option><option value="name_asc">Tên A–Z</option><option value="created_at_desc">Mới tạo</option></select>
         <label className="admin-check"><input type="checkbox" checked={missing} onChange={event => setMissing(event.target.checked)} />Thiếu audio mặc định</label>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>Địa điểm</th><th>Khu vực</th><th>Nội dung / audio</th><th>Trạng thái</th><th>Cập nhật</th><th /></tr></thead><tbody>{pagination.rows.map(poi => <tr key={poi.poi_id}>
-        <td><strong>{poiName(poi)}</strong><small className="admin-block">{categories[poi.category] || poi.category} · v{poi.content_version}</small></td>
-        <td>{data.zones.find(item => item.zone_id === poi.zone_id)?.name}</td>
-        <td>{data.languages.filter(language => language.is_active).map(language => <div key={language.code} className="locale-status">{language.code.toUpperCase()} <Status value={poi.content_status?.[language.code] || (poi.content[language.code]?.audio_url ? 'ready' : 'missing')} /></div>)}{!poi.content.en?.audio_url && <small>Chưa có audio mặc định tiếng Anh</small>}</td>
-        <td><Status value={poi.status} /></td><td>{dateLabel(poi.updated_at)}</td><td><button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => navigate(`/pois/${poi.poi_id}`)}>Chi tiết</button></td>
-      </tr>)}</tbody></table></div>{pagination.controls}
+      <div className="poi-card-grid">
+        {pagination.rows.map(poi => {
+          const cover = poi.cover_image || poi.images[0]
+          const zoneName = data.zones.find(item => item.zone_id === poi.zone_id)?.name
+          return (
+            <article key={poi.poi_id} className="poi-list-card">
+              <div className="poi-list-cover">
+                <MapPin size={28} aria-hidden="true" />
+                {cover && <img src={assetUrl(cover)} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}
+              </div>
+              <div className="poi-list-body">
+                <div className="poi-list-title"><h2>{poiName(poi)}</h2><Status value={poi.status} /></div>
+                <p>{[zoneName, categories[poi.category] || poi.category, `v${poi.content_version}`].filter(Boolean).join(' · ')}</p>
+                <div className="poi-list-locales">
+                  {data.languages.filter(language => language.is_active).map(language => (
+                    <div className="locale-status" key={language.code}>
+                      {language.code.toUpperCase()} <Status value={poi.content_status?.[language.code] || (poi.content[language.code]?.audio_url ? 'ready' : 'missing')} />
+                    </div>
+                  ))}
+                </div>
+                {!poi.content.en?.audio_url && <small>Chưa có audio mặc định tiếng Anh</small>}
+                <div className="poi-list-footer">
+                  <small>Cập nhật {dateLabel(poi.updated_at)}</small>
+                  <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => navigate(`/pois/${poi.poi_id}`)}>Chi tiết</button>
+                </div>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      {pagination.controls}
       {!rows.length && <Empty text="Không có địa điểm phù hợp." />}
     </section>
   </>
@@ -99,10 +124,13 @@ export function PoiEditor({ id }: { id: string }) {
     {original && can(original.status === 'archived' ? 'content.restore' : 'poi.delete') && <div className="admin-actions">
       <button type="button" className="secondary-button" disabled={busy} onClick={() => void changeStatus()}>{original.status === 'archived' ? 'Khôi phục' : 'Lưu trữ'}</button>
     </div>}
-    {original && <Notice><Status value={original.status} /> · Phiên bản {original.content_version}{dirty && draft.content_version !== original.content_version && ' · Có phiên bản mới trên máy chủ. Hãy so sánh trước khi lưu.'}</Notice>}
+    {original && <div className="poi-detail-summary">
+      {original.cover_image && <img src={assetUrl(original.cover_image)} alt="Ảnh đại diện" onError={event => { event.currentTarget.hidden = true }} />}
+      <Notice><Status value={original.status} /> · Phiên bản {original.content_version}{dirty && draft.content_version !== original.content_version && ' · Có phiên bản mới trên máy chủ. Hãy so sánh trước khi lưu.'}</Notice>
+    </div>}
     {original && dirty && draft.content_version !== original.content_version && <Notice><details><summary>So sánh dữ liệu</summary><pre>{JSON.stringify({ local: draft, server: original }, null, 2)}</pre></details><button className="secondary-button" onClick={() => { if (window.confirm('Bỏ thay đổi chưa lưu và dùng bản mới?')) setDirty(false) }}>Dùng bản mới</button></Notice>}
     <section className="panel">
-      <div className="tabs">{(original ? ['Thông tin', 'Nội dung & audio', 'Hình ảnh', 'QR', 'Kiểm tra & xem trước', 'Lịch sử phiên bản', 'Nhật ký'] : ['Thông tin']).map(name => <button key={name} className={tab === name ? 'tab-active' : ''} onClick={() => setTab(name)}>{name}</button>)}</div>
+      <div className="tabs" role="group" aria-label="Nội dung địa điểm">{(original ? ['Thông tin', 'Nội dung & audio', 'Hình ảnh', 'QR', 'Kiểm tra & xem trước', 'Lịch sử phiên bản', 'Nhật ký'] : ['Thông tin']).map(name => <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? 'tab-active' : ''} onClick={() => setTab(name)}>{name}</button>)}</div>
       {tab === 'Thông tin' && <form className="admin-form" onSubmit={save} onChange={() => setDirty(true)}><fieldset disabled={!editable || busy}>
         <div className="form-grid">
           <div className="field">

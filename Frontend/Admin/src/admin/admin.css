@@ -176,16 +176,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .admin-image-grid figcaption { padding: 8px 0; font-weight: 600; }
 .qr-print-card { padding: 28px; border: 1px solid var(--border); border-radius: 18px; text-align: center; max-width: 440px; background: #fff; color: #142b25; }
 .qr-print-card img { display: block; width: min(260px, 100%); height: auto; margin: 0 auto; }
-.offline-release-list { display: grid; gap: 16px; }
-.offline-release { padding: 20px; border: 1px solid var(--border); border-radius: 14px; }
-.offline-release header { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
-.offline-release h3 { margin: 0 0 6px; }
 .offline-status { padding: 6px 10px; border-radius: 8px; font-size: 12px; background: #edf0f2; }
 .offline-published, .offline-ready { background: #e1f3e8; color: #176541; }
 .offline-failed { background: #fbe9e5; color: #a33825; }
 .offline-building { background: #fff3d6; color: #795c17; }
-.offline-parts { display: flex; gap: 12px; flex-wrap: wrap; margin: 18px 0; }
-.offline-parts > div { display: grid; gap: 6px; padding: 12px 18px; background: #f5f7f5; border-radius: 10px; min-width: 125px; }
 .poi-location-picker { margin: 20px 0; min-width: 0; }
 .poi-zone-trigger {
   display: flex;
@@ -248,7 +242,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .offline-problem-heading strong { overflow-wrap: anywhere; }
 .offline-problems ul { margin: 8px 0 0; padding-left: 22px; list-style: disc; }
 .offline-problems li { margin-top: 6px; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .poi-review-grid { grid-template-columns: 1fr; } .admin-actions { flex-wrap: wrap; } .tabs { overflow-x: auto; } .offline-release { padding: 14px; } }
+@media (max-width: 760px) { .poi-review-grid { grid-template-columns: 1fr; } .admin-actions { flex-wrap: wrap; } .tabs { overflow-x: auto; } }
 #admin-notifications [data-sonner-toast][data-styled='true'] {
   padding-right: 52px;
 }
@@ -295,16 +289,18 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .zone-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .zone-toolbar > span { color: var(--muted-foreground); font-size: 13px; }
 .zone-toolbar > input { width: min(100%, 320px); }
-.zone-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-items: stretch; }
-.zone-list > .panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.zone-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.zone-list .zone-card-title h2 { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
-.zone-list .zone-poi-count { margin: -8px 0 0; color: var(--muted-foreground); font-size: 13px; }
-.zone-pack-summary { display: grid; gap: 12px; margin: 0; padding: 16px 0; border-block: 1px solid var(--border); }
-.zone-pack-summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-.zone-pack-summary dt { color: var(--muted-foreground); font-size: 12px; flex-shrink: 0; }
-.zone-pack-summary dd { margin: 0; font-size: 12px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.zone-pack-empty { padding-block: 16px; margin: 0; color: var(--muted-foreground); border-block: 1px solid var(--border); font-size: 13px; }
-.zone-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; }
-.zone-card-footer > small { color: var(--muted-foreground); }
+.zone-directory .zone-table { margin-top: 0; }
+.zone-table th, .zone-table td { padding: 8px 12px; vertical-align: middle; }
+.zone-table th { white-space: nowrap; }
+.zone-table th[scope="row"] {
+  min-width: 120px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.zone-table td small { display: block; color: var(--muted-foreground); }
+.zone-table .secondary-button { min-height: 34px; white-space: nowrap; }
 @media (max-width: 480px) { .zone-toolbar { align-items: stretch; flex-direction: column; gap: 10px; } .zone-toolbar > input { width: 100%; } }

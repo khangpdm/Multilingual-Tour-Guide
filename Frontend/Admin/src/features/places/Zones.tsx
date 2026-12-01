@@ -48,6 +48,12 @@ export function Zones() {
   const packsByZone = new Map(packs?.map(pack => [pack.zone_id, pack]))
   const visibleZones = data.zones.filter(zone => zone.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
 
+  const pagination = usePagination(visibleZones)
+  const activePoiCounts = new Map<string, number>()
+  for (const poi of data.pois) {
+    if (poi.status === 'active') activePoiCounts.set(poi.zone_id, (activePoiCounts.get(poi.zone_id) ?? 0) + 1)
+  }
+
   return <>
     <Heading title="Khu vực" detail="Quản lý khu vực tham quan và các gói tải ngoại tuyến.">
       {can('system.manage_constants') && <button className="primary-button" onClick={() => navigate('/zones/new')}>+ Tạo khu vực</button>}
@@ -61,21 +67,41 @@ export function Zones() {
       <input className="select-control" aria-label="Tìm khu vực" placeholder="Tìm theo tên khu vực…" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
     {showPacks && packError && <Notice>Không tải được thông tin gói offline. {packError}</Notice>}
-    <div className="zone-grid zone-list">{visibleZones.map(zone => {
-      const pack = packsByZone.get(zone.zone_id)
-      const totalSize = pack?.common_size_bytes == null || pack.languages.some(part => part.size_bytes == null)
-        ? null : pack.languages.reduce((sum, part) => sum + (part.size_bytes ?? 0), pack.common_size_bytes)
-      return <section key={zone.zone_id} className="panel">
-        <div className="zone-card-title"><h2>{zone.name}</h2><Status value={zone.is_active ? 'active' : 'inactive'} /></div>
-        <p className="zone-poi-count">{zone.poi_count ?? data.pois.filter(poi => poi.zone_id === zone.zone_id && poi.status === 'active').length} POI công khai</p>
-        {showPacks && (pack ? <dl className="zone-pack-summary">
-          <div><dt>Gói offline</dt><dd>v{pack.version} · {pack.outdated ? 'Đã lỗi thời' : packStatuses[pack.status]}</dd></div>
-          <div><dt>Dung lượng</dt><dd>{totalSize == null ? '—' : `${(totalSize / 1024 / 1024).toFixed(2)} MB`}</dd></div>
-          <div><dt>Đóng gói gần nhất</dt><dd>{dateLabel(pack.latest_built_at)}</dd></div>
-        </dl> : <p className="zone-pack-empty">{packs ? 'Chưa có gói offline' : packError ? 'Thông tin gói chưa khả dụng' : 'Đang tải thông tin gói offline…'}</p>)}
-        <div className="zone-card-footer"><small>Zoom {zone.map_region.min_zoom}–{zone.map_region.max_zoom}</small><button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => navigate(`/zones/${zone.zone_id}/edit`)}>Chi tiết</button></div>
-      </section>
-    })}</div>
+    {pagination.rows.length > 0 && <section className="panel zone-directory" aria-label="Danh sách khu vực">
+      <div className="table-wrap zone-table">
+        <table>
+          <thead><tr>
+            <th scope="col">Khu vực</th>
+            <th scope="col">POI công khai</th>
+            <th scope="col">Trạng thái</th>
+            {showPacks && <th scope="col">Gói offline</th>}
+            <th scope="col">Zoom</th>
+            <th scope="col">Thao tác</th>
+          </tr></thead>
+          <tbody>{pagination.rows.map(zone => {
+            const pack = packsByZone.get(zone.zone_id)
+            const totalSize = pack?.common_size_bytes == null || pack.languages.some(part => part.size_bytes == null)
+              ? null : pack.languages.reduce((sum, part) => sum + (part.size_bytes ?? 0), pack.common_size_bytes)
+            return (
+              <tr key={zone.zone_id}>
+                <th scope="row">{zone.name}</th>
+                <td>{zone.poi_count ?? activePoiCounts.get(zone.zone_id) ?? 0}</td>
+                <td><Status value={zone.is_active ? 'active' : 'inactive'} /></td>
+                {showPacks && <td>{pack ? (
+                  <>
+                    <strong>v{pack.version} · {pack.outdated ? 'Đã lỗi thời' : packStatuses[pack.status]}</strong>
+                    <small>{[totalSize == null ? null : `${(totalSize / 1024 / 1024).toFixed(2)} MB`, pack.latest_built_at ? dateLabel(pack.latest_built_at) : null].filter(Boolean).join(' · ')}</small>
+                  </>
+                ) : <small>{packError ? 'Chưa khả dụng' : packs ? 'Chưa có gói' : 'Đang tải…'}</small>}</td>}
+                <td>{zone.map_region.min_zoom}–{zone.map_region.max_zoom}</td>
+                <td><button type="button" className="secondary-button" aria-haspopup="dialog" aria-label={`Chi tiết ${zone.name}`} onClick={() => navigate(`/zones/${zone.zone_id}/edit`)}>Chi tiết</button></td>
+              </tr>
+            )
+          })}</tbody>
+        </table>
+      </div>
+      {visibleZones.length > 20 && pagination.controls}
+    </section>}
     {!visibleZones.length && <Empty text={query.trim() ? 'Không tìm thấy khu vực phù hợp.' : 'Chưa có khu vực.'} />}
   </>
 }

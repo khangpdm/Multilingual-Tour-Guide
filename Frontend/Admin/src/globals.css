@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -6,18 +7,28 @@
 
 :root {
   color-scheme: light;
-  --font-display: Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
-  --background: #f5f7fa;
-  --foreground: #182732;
-  --muted-foreground: #7b8994;
-  --border: #e8edf1;
-  --primary: #139bd5;
-  --primary-dark: #0876a6;
-  --primary-soft: #e9f6fc;
-  --card: #ffffff;
+  --font-display: 'Plus Jakarta Sans', Inter, sans-serif;
+  --background: #F8FAFC;
+  --card: #FFFFFF;
+  --foreground: #0F172A;
+  --muted-foreground: #586980;
+  --border: #E2E8F0;
+  --surface-muted: #F1F5F9;
+  --primary: #047857;
+  --primary-dark: #065F46;
+  --primary-soft: #E6F5EF;
+  --focus: #059669;
+  --success-bg: #E6F5EF;
+  --success-text: #065F46;
+  --warning-bg: #FFF4DB;
+  --warning-text: #854D0E;
+  --danger-bg: #FCEBEC;
+  --danger-text: #991B1B;
+  --radius-control: 10px;
   --radius: 14px;
-  --shadow-soft: 0 8px 24px rgba(32, 91, 84, .07), 0 2px 6px rgba(32, 91, 84, .04);
-  --shadow-float: 0 16px 34px rgba(32, 91, 84, .13), 0 4px 10px rgba(32, 91, 84, .06);
+  --radius-panel: 20px;
+  --shadow-soft: 0 1px 2px #0F172A0D;
+  --shadow-float: 0 10px 30px #0F172A14;
 }
 
 @theme inline {
@@ -25,7 +36,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: radial-gradient(circle at 12% 0%, #fbfdfc 0, transparent 34%), var(--background); color: var(--foreground); font-family: var(--font-display); font-size: 14px; }
+body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-display); font-size: 14px; }
 button, input, select, textarea { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background-color .18s ease, color .18s ease; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #247c7a26; outline-offset: 2px; }
 button, input, select { font: inherit; }
