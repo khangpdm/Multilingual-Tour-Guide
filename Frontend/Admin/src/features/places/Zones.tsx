@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { activeTask, dateLabel, emptyContent, enqueue, poiName, stamp, uid, useAdmin } from '../../admin/store'
 import type { Content, Data, OfflineRelease, Permission, Poi, Zone } from '../../admin/types'
@@ -133,6 +133,22 @@ export function ZoneEditor({ id }: { id: string }) {
     }
   }
 
+  function pasteCover(event: ClipboardEvent<HTMLFormElement>) {
+    const imageItem = Array.from(event.clipboardData.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))
+    if (!imageItem) return
+
+    event.preventDefault()
+    const image = imageItem.getAsFile()
+    if (!image) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(image.type)) {
+      toast.error('Please paste a JPG, PNG, or WEBP image.')
+      return
+    }
+
+    const file = image.name ? image : new File([image], 'zone-cover.png', { type: image.type })
+    void uploadCover(file)
+  }
+
   function useBoundary(points: [number, number][]) {
     const longitudes = points.map(([longitude]) => longitude)
     const latitudes = points.map(([, latitude]) => latitude)
@@ -154,7 +170,7 @@ export function ZoneEditor({ id }: { id: string }) {
       await mutate({ permission: 'system.manage_constants', path: original ? `/admin/zones/${id}` : '/admin/zones', method: original ? 'PUT' : 'POST', body, action: original ? 'zone.update' : 'zone.create', target: draft.zone_id, before: original, after: body, demo: current => ({ ...current, zones: original ? current.zones.map(zone => zone.zone_id === id ? { ...draft, ...body } : zone) : [...current.zones, { ...draft, ...body }] }) }); toast.success('Đã lưu khu vực.'); navigate('/zones')
     } catch (error) { toast.error((error as Error).message) }
   }
-  return <form className="panel admin-form" onSubmit={save}>
+  return <form className="panel admin-form" onSubmit={save} onPaste={pasteCover}>
     {original?.is_active && mode === 'live' && can('offline.manage') && <div className="admin-actions">
       <button type="button" className="secondary-button" disabled={busy || uploading} onClick={() => navigate(`/offline-packs?zone=${encodeURIComponent(original.zone_id)}`)}>Tạo gói offline</button>
     </div>}
@@ -166,7 +182,7 @@ export function ZoneEditor({ id }: { id: string }) {
     <Field label="Ảnh bìa khu vực"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
       const file = event.target.files?.[0]
       if (file) void uploadCover(file)
-    }} /></Field>
+    }} /><small>Ctrl+V để dán ảnh</small></Field>
     {uploading && <p role="status">Đang tải ảnh bìa…</p>}
     {draft.cover_image && <div className="admin-actions"><img src={assetUrl(draft.cover_image)} width={150} alt="Ảnh bìa khu vực" /><button type="button" className="secondary-button" onClick={() => setDraft({ ...draft, cover_image: null })}>Gỡ ảnh bìa</button></div>}
     {original && <details><summary>Điểm tham quan và audio trong khu vực</summary>

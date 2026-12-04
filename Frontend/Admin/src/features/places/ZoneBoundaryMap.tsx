@@ -31,6 +31,10 @@ export function ZoneBoundaryMap({ bbox, boundary, disabled, onChange }: Props) {
       })
     } catch { setError('Không thể khởi tạo bản đồ.'); return }
     map.current = instance
+    const enableScrollZoom = () => instance.scrollZoom.enable()
+    const disableScrollZoom = () => instance.scrollZoom.disable()
+    container.current.addEventListener('mouseenter', enableScrollZoom)
+    container.current.addEventListener('mouseleave', disableScrollZoom)
     instance.on('error', () => setError('Không tải được một phần bản đồ.'))
     instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }))
     instance.on('load', () => {
@@ -47,7 +51,13 @@ export function ZoneBoundaryMap({ bbox, boundary, disabled, onChange }: Props) {
     })
     const observer = new ResizeObserver(() => instance.resize())
     observer.observe(container.current)
-    return () => { observer.disconnect(); instance.remove(); map.current = null }
+    return () => {
+      observer.disconnect()
+      container.current?.removeEventListener('mouseenter', enableScrollZoom)
+      container.current?.removeEventListener('mouseleave', disableScrollZoom)
+      instance.remove()
+      map.current = null
+    }
   }, [])
 
   useEffect(() => {
