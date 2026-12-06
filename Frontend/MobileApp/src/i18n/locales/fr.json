@@ -95,7 +95,12 @@
     "voiceCompatibility": "Voix compatible avec",
     "readingSpeed": "Vitesse de lecture",
     "listenTest": "Tester la voix",
-    "vietnamese": "Vietnamien"
+    "vietnamese": "Vietnamien",
+    "theme": "Apparence",
+    "themeDescription": "Choisir l’apparence de l’application",
+    "themeSystem": "Système",
+    "themeLight": "Clair",
+    "themeDark": "Sombre"
   },
   "qr": {
     "checkingPermission": "Vérification de l’autorisation de la caméra...",

@@ -95,7 +95,12 @@
     "voiceCompatibility": "兼容语音：",
     "readingSpeed": "语速",
     "listenTest": "试听语音",
-    "vietnamese": "越南语"
+    "vietnamese": "越南语",
+    "theme": "外观",
+    "themeDescription": "选择应用外观",
+    "themeSystem": "跟随系统",
+    "themeLight": "浅色",
+    "themeDark": "深色"
   },
   "qr": {
     "checkingPermission": "正在检查相机权限...",

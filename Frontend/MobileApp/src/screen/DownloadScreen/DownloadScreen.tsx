@@ -238,17 +238,21 @@ export default function DownloadScreen() {
 
   const offlineResourceBytes = installed.reduce((total, item) => total + item.bytes, 0);
   return (
-    <View className="flex-1 bg-slate-50">
+    <View className="flex-1 bg-slate-50 dark:bg-slate-950">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-6">
-        <View className="border-b border-slate-100 bg-white px-4 pb-4 pt-3">
-          <Text className="text-[20px] font-extrabold text-slate-900">{t('download.title')}</Text>
-          <View className="mt-3 flex-row items-center rounded-2xl bg-teal-50 px-4 py-3">
-            <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-teal-100">
+        <View className="border-b border-slate-100 bg-white px-4 pb-4 pt-3 dark:border-slate-800 dark:bg-slate-900">
+          <Text className="text-[20px] font-extrabold text-slate-900 dark:text-slate-100">
+            {t('download.title')}
+          </Text>
+          <View className="mt-3 flex-row items-center rounded-2xl bg-teal-50 px-4 py-3 dark:bg-teal-950">
+            <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-teal-100 dark:bg-teal-900">
               <IconDownload size={20} color="#0d9488" />
             </View>
             <View className="flex-1">
-              <Text className="text-[13px] font-bold text-teal-700">Offline Pack</Text>
-              <Text className="mt-0.5 text-[11px] text-teal-600">
+              <Text className="text-[13px] font-bold text-teal-700 dark:text-teal-300">
+                Offline Pack
+              </Text>
+              <Text className="mt-0.5 text-[11px] text-teal-600 dark:text-teal-400">
                 Chọn Zone và ngôn ngữ để xem manifest từ máy chủ.
               </Text>
             </View>
@@ -266,25 +270,29 @@ export default function DownloadScreen() {
 
         <View className="px-4 pt-4">
           {error && errorKey === selectionKey ? (
-            <View className="rounded-2xl border border-red-200 bg-red-50 p-4">
+            <View className="rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950">
               <Text className="font-semibold text-red-700">Không thể tải Offline Pack</Text>
               <Text className="mt-1 text-[12px] text-red-600">{error}</Text>
             </View>
           ) : null}
           {downloadError ? (
-            <View className="rounded-2xl border border-red-200 bg-red-50 p-4">
-              <Text className="font-semibold text-red-700">Download thất bại</Text>
-              <Text className="mt-1 text-[12px] text-red-600">{downloadError}</Text>
+            <View className="rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950">
+              <Text className="font-semibold text-red-700 dark:text-red-300">
+                Download thất bại
+              </Text>
+              <Text className="mt-1 text-[12px] text-red-600 dark:text-red-400">
+                {downloadError}
+              </Text>
             </View>
           ) : null}
 
-          <Text className="mb-2 mt-4 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+          <Text className="mb-2 mt-4 text-[12px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Khu vực
           </Text>
           {loadingZones ? (
             <ActivityIndicator color="#0d9488" />
           ) : zones.length === 0 ? (
-            <Text className="rounded-2xl bg-white p-4 text-slate-500">
+            <Text className="rounded-2xl bg-white p-4 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
               Chưa có Zone khả dụng cho Offline Pack.
             </Text>
           ) : (
@@ -294,17 +302,19 @@ export default function DownloadScreen() {
                 onPress={() => setSelectedZoneId(zone.zone_id)}
                 className={`mb-2 rounded-2xl border p-4 ${
                   selectedZoneId === zone.zone_id
-                    ? 'border-teal-500 bg-teal-50'
-                    : 'border-slate-200 bg-white'
+                    ? 'border-teal-500 bg-teal-50 dark:bg-teal-950'
+                    : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'
                 }`}
               >
-                <Text className="font-bold text-slate-800">{zone.name}</Text>
-                <Text className="mt-1 text-[11px] text-slate-500">{zone.zone_id}</Text>
+                <Text className="font-bold text-slate-800 dark:text-slate-100">{zone.name}</Text>
+                <Text className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {zone.zone_id}
+                </Text>
               </Pressable>
             ))
           )}
 
-          <Text className="mb-2 mt-4 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+          <Text className="mb-2 mt-4 text-[12px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Ngôn ngữ
           </Text>
           <View className="flex-row flex-wrap gap-2">
@@ -315,12 +325,14 @@ export default function DownloadScreen() {
                 className={`rounded-full border px-4 py-2 ${
                   languages.includes(language)
                     ? 'border-teal-500 bg-teal-500'
-                    : 'border-slate-200 bg-white'
+                    : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'
                 }`}
               >
                 <Text
                   className={`text-[12px] font-semibold ${
-                    languages.includes(language) ? 'text-white' : 'text-slate-600'
+                    languages.includes(language)
+                      ? 'text-white'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {language.toUpperCase()}
@@ -332,19 +344,28 @@ export default function DownloadScreen() {
           {loadingManifest ? (
             <ActivityIndicator className="mt-6" color="#0d9488" />
           ) : manifest && manifestMatchesSelection ? (
-            <View className="mt-6 rounded-2xl border border-slate-200 bg-white p-4">
-              <Text className="font-bold text-slate-800">Release v{manifest.version}</Text>
-              <Text className="mt-1 text-[11px] text-slate-500">{manifest.release_id}</Text>
-              <Text className="mt-4 font-semibold text-slate-700">Common Pack</Text>
-              <Text className="mt-1 text-[12px] text-slate-500">
+            <View className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+              <Text className="font-bold text-slate-800 dark:text-slate-100">
+                Release v{manifest.version}
+              </Text>
+              <Text className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {manifest.release_id}
+              </Text>
+              <Text className="mt-4 font-semibold text-slate-700 dark:text-slate-200">
+                Common Pack
+              </Text>
+              <Text className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
                 {sizeLabel(manifest.common_pack.size_bytes)}
               </Text>
               {manifest.language_shards.map((shard) => (
-                <View key={shard.language_code} className="mt-3 border-t border-slate-100 pt-3">
-                  <Text className="font-semibold text-slate-700">
+                <View
+                  key={shard.language_code}
+                  className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-700"
+                >
+                  <Text className="font-semibold text-slate-700 dark:text-slate-200">
                     {shard.language_code.toUpperCase()} Shard
                   </Text>
-                  <Text className="mt-1 text-[12px] text-slate-500">
+                  <Text className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
                     {sizeLabel(shard.size_bytes)}
                   </Text>
                 </View>
@@ -370,7 +391,7 @@ export default function DownloadScreen() {
                       {Math.round(value.progress * 100)}%
                     </Text>
                   </View>
-                  <View className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                  <View className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
                     <View
                       className="h-full bg-teal-500"
                       style={{ width: `${Math.round(value.progress * 100)}%` }}
@@ -393,33 +414,43 @@ export default function DownloadScreen() {
         </View>
 
         {/* Offline Resource - hệ thống tải dữ liệu cũ từ develop */}
-        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4">
-          <Text className="text-base font-extrabold text-slate-900">{t('offline.published')}</Text>
+        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+          <Text className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+            {t('offline.published')}
+          </Text>
 
-          <Text className="mt-2 text-sm text-teal-700">
+          <Text className="mt-2 text-sm text-teal-700 dark:text-teal-300">
             {t('offline.saved', {
               count: installed.length,
               size: (offlineResourceBytes / 1024 / 1024).toFixed(2),
             })}
           </Text>
 
-          <Text className="mt-2 text-xs text-slate-500">{t('offline.explanation')}</Text>
+          <Text className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {t('offline.explanation')}
+          </Text>
 
           <Pressable
             onPress={() => setRefresh((value) => value + 1)}
             disabled={!!busy}
             accessibilityRole="button"
           >
-            <Text className="mt-3 font-semibold text-teal-700">{t('offline.refresh')}</Text>
+            <Text className="mt-3 font-semibold text-teal-700 dark:text-teal-300">
+              {t('offline.refresh')}
+            </Text>
           </Pressable>
         </View>
 
         {Platform.OS === 'web' ? (
-          <Text className="mx-4 mt-3 text-sm text-orange-800">{t('offline.nativeOnly')}</Text>
+          <Text className="mx-4 mt-3 text-sm text-orange-800 dark:text-orange-300">
+            {t('offline.nativeOnly')}
+          </Text>
         ) : null}
 
         {loadError ? (
-          <Text className="mx-4 mt-3 text-sm text-orange-800">{t('connection.unavailable')}</Text>
+          <Text className="mx-4 mt-3 text-sm text-orange-800 dark:text-orange-300">
+            {t('connection.unavailable')}
+          </Text>
         ) : null}
 
         {/* Các Offline Resource đã cài */}
@@ -427,14 +458,14 @@ export default function DownloadScreen() {
           {installed.map((install) => (
             <View
               key={install.key}
-              className="mb-3 mt-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4"
+              className="mb-3 mt-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950"
             >
               <View className="flex-1">
-                <Text className="font-bold text-slate-800">
+                <Text className="font-bold text-slate-800 dark:text-slate-100">
                   {install.zoneName} · v{install.version}
                 </Text>
 
-                <Text className="mt-1 text-sm text-teal-700">
+                <Text className="mt-1 text-sm text-teal-700 dark:text-teal-300">
                   {install.language.toUpperCase()} + EN · {t('offline.ready')}
                 </Text>
               </View>
@@ -451,24 +482,24 @@ export default function DownloadScreen() {
             </View>
           ))}
 
-          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600">
+          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600 dark:text-slate-300">
             {t('offline.published')}
           </Text>
 
           {!releases.length && !loadError ? (
-            <Text className="text-sm text-slate-500">{t('offline.empty')}</Text>
+            <Text className="text-sm text-slate-500 dark:text-slate-400">{t('offline.empty')}</Text>
           ) : null}
 
           {releases.map((release) => (
             <View
               key={release.id}
-              className="mb-4 rounded-2xl border border-slate-200 bg-white p-4"
+              className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
             >
-              <Text className="text-base font-bold text-slate-800">
+              <Text className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {release.zone_name} · v{release.version}
               </Text>
 
-              <Text className="mt-1 text-sm text-slate-500">
+              <Text className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {t('download.points', { count: release.poi_count })}
               </Text>
 
@@ -480,9 +511,9 @@ export default function DownloadScreen() {
                 return (
                   <View
                     key={key}
-                    className="mt-3 flex-row items-center justify-between border-t border-slate-100 pt-3"
+                    className="mt-3 flex-row items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700"
                   >
-                    <Text className="font-semibold text-slate-700">
+                    <Text className="font-semibold text-slate-700 dark:text-slate-200">
                       {part.language_code.toUpperCase()}
                     </Text>
 
@@ -493,13 +524,17 @@ export default function DownloadScreen() {
                       }}
                       accessibilityRole="button"
                       className={`flex-row items-center gap-2 rounded-xl px-4 py-3 ${
-                        exists || busy ? 'bg-slate-100' : 'bg-teal-600'
+                        exists || busy ? 'bg-slate-100 dark:bg-slate-700' : 'bg-teal-600'
                       }`}
                     >
-                      <IconDownload size={16} color={exists || busy ? '#475569' : '#ffffff'} />
+                      <IconDownload size={16} color={exists || busy ? '#94A3B8' : '#ffffff'} />
 
                       <Text
-                        className={exists || busy ? 'text-slate-600' : 'font-semibold text-white'}
+                        className={
+                          exists || busy
+                            ? 'text-slate-600 dark:text-slate-200'
+                            : 'font-semibold text-white'
+                        }
                       >
                         {isBusy
                           ? `${legacyProgress}%`

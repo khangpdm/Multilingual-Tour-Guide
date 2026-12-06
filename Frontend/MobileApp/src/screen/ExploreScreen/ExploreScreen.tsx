@@ -84,9 +84,9 @@ export default function ExploreScreen() {
       <TouchableOpacity
         onPress={() => openPOI(poi.id)}
         activeOpacity={0.8}
-        className="w-full flex-row items-start gap-3 p-3 mb-3 bg-white rounded-2xl border border-gray-200"
+        className="w-full flex-row items-start gap-3 p-3 mb-3 bg-white rounded-2xl border border-gray-200 dark:bg-slate-800 dark:border-slate-700"
       >
-        <View className="w-24 h-28 flex-none overflow-hidden rounded-xl bg-gray-100 relative">
+        <View className="w-24 h-28 flex-none overflow-hidden rounded-xl bg-gray-100 relative dark:bg-slate-700">
           <Image
             source={getImageSource(poi.coverImage)}
             className="w-full h-full"
@@ -113,15 +113,21 @@ export default function ExploreScreen() {
                 )}
               </Text>
             </View>
-            <Text className="text-xs leading-4 text-gray-500 font-medium flex-none">
+            <Text className="text-xs leading-4 text-gray-500 font-medium flex-none dark:text-slate-400">
               {formatDistance(dist)}
             </Text>
           </View>
-          <Text className="text-base leading-[22px] font-bold text-gray-800 mt-2" numberOfLines={2}>
+          <Text
+            className="text-base leading-[22px] font-bold text-gray-800 mt-2 dark:text-slate-100"
+            numberOfLines={2}
+          >
             {getLocalizedText(poi.name, language)}
           </Text>
           {!!getLocalizedText(poi.description, language) && (
-            <Text className="text-sm leading-5 text-gray-500 mt-1" numberOfLines={2}>
+            <Text
+              className="text-sm leading-5 text-gray-500 mt-1 dark:text-slate-400"
+              numberOfLines={2}
+            >
               {getLocalizedText(poi.description, language)}
             </Text>
           )}
@@ -131,14 +137,14 @@ export default function ExploreScreen() {
   };
 
   return (
-    <View className="flex-1 overflow-hidden bg-gray-50">
+    <View className="flex-1 overflow-hidden bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <View className="flex-none bg-white px-4 pt-4 border-b border-gray-100">
+      <View className="flex-none border-b border-gray-100 bg-white px-4 pt-4 dark:border-slate-700 dark:bg-slate-900">
         <View className="flex-row flex-wrap items-center justify-between gap-3 mb-4">
-          <Text className="text-[28px] leading-9 font-bold text-gray-800">
+          <Text className="text-[28px] leading-9 font-bold text-gray-800 dark:text-slate-100">
             {t('explore.title')}
           </Text>
-          <View className="flex-row items-center gap-1 rounded-xl bg-gray-100 p-1">
+          <View className="flex-row items-center gap-1 rounded-xl bg-gray-100 p-1 dark:bg-slate-800">
             {(['distance', 'name'] as const).map((s) => {
               const selected = exploreSort === s;
               return (
@@ -146,11 +152,11 @@ export default function ExploreScreen() {
                   key={s}
                   onPress={() => setExploreSort(s)}
                   activeOpacity={0.7}
-                  className={`rounded-lg px-3 py-2 ${selected ? 'bg-white' : 'bg-transparent'}`}
+                  className={`rounded-lg px-3 py-2 ${selected ? 'bg-white dark:bg-slate-600' : 'bg-transparent'}`}
                 >
                   <Text
                     className={`text-sm leading-5 font-semibold ${
-                      selected ? 'text-teal-600' : 'text-gray-500'
+                      selected ? 'text-teal-600' : 'text-gray-500 dark:text-slate-400'
                     }`}
                   >
                     {s === 'distance' ? t('explore.nearest') : t('explore.alphabetical')}
@@ -162,14 +168,14 @@ export default function ExploreScreen() {
         </View>
 
         {/* Search */}
-        <View className="mb-3 flex-row items-center gap-2.5 bg-gray-100 rounded-xl px-3.5 h-12">
+        <View className="mb-3 flex-row items-center gap-2.5 rounded-xl bg-gray-100 px-3.5 h-12 dark:bg-slate-800">
           <IconSearch size={20} color="#9ca3af" />
           <TextInput
             value={exploreSearch}
             onChangeText={setExploreSearch}
             placeholder={t('explore.searchPlaceholder')}
             placeholderTextColor="#9ca3af"
-            className="flex-1 text-base text-gray-700 py-0 m-0"
+            className="flex-1 text-base text-gray-700 py-0 m-0 dark:text-slate-100"
           />
           {exploreSearch ? (
             <TouchableOpacity onPress={() => setExploreSearch('')} className="p-2">
@@ -192,14 +198,14 @@ export default function ExploreScreen() {
               <TouchableOpacity
                 key={cat}
                 onPress={() => setExploreCategory(cat)}
-                className="px-4 py-2 rounded-full"
+                className={`px-4 py-2 rounded-full ${active ? '' : 'bg-gray-100 dark:bg-slate-700'}`}
                 style={{
-                  backgroundColor: active ? color : '#f3f4f6',
+                  backgroundColor: active ? color : undefined,
                 }}
               >
                 <Text
                   className={`text-[15px] leading-5 font-semibold ${
-                    active ? 'text-white' : 'text-gray-600'
+                    active ? 'text-white' : 'text-gray-600 dark:text-slate-200'
                   }`}
                 >
                   {cat === 'all'
@@ -220,10 +226,10 @@ export default function ExploreScreen() {
         ListEmptyComponent={
           <View className="flex flex-col items-center justify-center px-4 py-16">
             <Text className="text-4xl mb-3">🔍</Text>
-            <Text className="text-base text-center text-gray-700 font-semibold">
+            <Text className="text-base text-center text-gray-700 font-semibold dark:text-slate-200">
               {t('explore.emptyTitle')}
             </Text>
-            <Text className="text-gray-500 text-sm leading-5 text-center mt-2">
+            <Text className="text-gray-500 text-sm leading-5 text-center mt-2 dark:text-slate-400">
               {t('explore.emptyHint')}
             </Text>
             <TouchableOpacity
@@ -231,7 +237,7 @@ export default function ExploreScreen() {
                 setExploreSearch('');
                 setExploreCategory('all');
               }}
-              className="mt-5 px-5 py-3 bg-teal-50 rounded-full"
+              className="mt-5 px-5 py-3 bg-teal-50 rounded-full dark:bg-teal-950"
             >
               <Text className="text-teal-600 text-sm font-semibold">
                 {t('explore.clearFilters')}

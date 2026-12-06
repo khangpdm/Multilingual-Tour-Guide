@@ -95,7 +95,12 @@
     "voiceCompatibility": "Giọng tương thích với",
     "readingSpeed": "Tốc độ đọc",
     "listenTest": "Nghe thử giọng đọc",
-    "vietnamese": "Tiếng Việt"
+    "vietnamese": "Tiếng Việt",
+    "theme": "Giao diện",
+    "themeDescription": "Chọn giao diện ứng dụng",
+    "themeSystem": "Theo hệ thống",
+    "themeLight": "Sáng",
+    "themeDark": "Tối"
   },
   "qr": {
     "checkingPermission": "Đang kiểm tra quyền camera...",

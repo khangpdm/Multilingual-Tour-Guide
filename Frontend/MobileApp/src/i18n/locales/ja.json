@@ -95,7 +95,12 @@
     "voiceCompatibility": "対応する音声言語：",
     "readingSpeed": "読み上げ速度",
     "listenTest": "音声を試聴",
-    "vietnamese": "ベトナム語"
+    "vietnamese": "ベトナム語",
+    "theme": "外観",
+    "themeDescription": "アプリの外観を選択",
+    "themeSystem": "システム設定に従う",
+    "themeLight": "ライト",
+    "themeDark": "ダーク"
   },
   "qr": {
     "checkingPermission": "カメラの権限を確認中...",

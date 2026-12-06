@@ -24,7 +24,7 @@ export default function POIDetailRoute() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50">
+    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-950">
       <POIDetailScreen key={`${poiId}:${language}`} poiId={poiId} onBack={handleBack} />
     </SafeAreaView>
   );

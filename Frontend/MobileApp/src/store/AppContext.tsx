@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useColorScheme } from 'nativewind';
 import { DEMO_USER_LOCATIONS, Language, POIS } from '@/data/pois';
 import { fetchActiveLanguages, LanguageItem } from '@/services/languageService';
 import { fetchPOIs, fetchOfflinePOIs, POI } from '@/services/poiService';
@@ -20,10 +22,9 @@ export type { Language };
 export type Tab = 'home' | 'explore' | 'scan' | 'download' | 'settings';
 export type DownloadStatus = 'none' | 'downloading' | 'done' | 'failed';
 export type LocationMode = 'battery' | 'balanced' | 'accuracy';
-export type VoiceId = 'an' | 'hoai-my' | 'nam-minh';
 export type DemoLocation = 'near' | 'far';
 export type GpsPermissionStatus = 'unknown' | 'granted' | 'denied' | 'undetermined';
-
+export type ThemePreference = 'light' | 'dark' | 'system';
 export interface UserLocation {
   latitude: number;
   longitude: number;
@@ -32,6 +33,9 @@ export interface UserLocation {
 }
 
 interface AppContextValue {
+  // Theme
+  themePreference: ThemePreference;
+  setThemePreference: (theme: ThemePreference) => void;
   // Navigation
   activeTab: Tab;
   setActiveTab: (tab: Tab) => void;
@@ -70,8 +74,6 @@ interface AppContextValue {
   setLocationMode: (mode: LocationMode) => void;
   wifiOnly: boolean;
   setWifiOnly: (enabled: boolean) => void;
-  voice: VoiceId;
-  setVoice: (voice: VoiceId) => void;
 
   // Geofence / Demo
   activationRadius: number;
@@ -114,14 +116,57 @@ interface AppContextValue {
   speechRate: number;
   setSpeechRate: (rate: number) => void;
   showMiniPlayer: boolean;
-  selectedVoice: string;
-  setSelectedVoice: (v: string) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+
+  // Theme
+  const { setColorScheme } = useColorScheme();
+
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('system');
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadTheme = async () => {
+      try {
+        const savedTheme = await AsyncStorage.getItem('@app_theme');
+
+        if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') {
+          if (mounted) {
+            setThemePreferenceState(savedTheme);
+            setColorScheme(savedTheme);
+          }
+        } else {
+          setColorScheme('system');
+        }
+      } catch (error) {
+        console.warn('[Theme] Không thể tải cài đặt theme:', error);
+        setColorScheme('system');
+      }
+    };
+
+    void loadTheme();
+
+    return () => {
+      mounted = false;
+    };
+  }, [setColorScheme]);
+
+  const setThemePreference = useCallback(
+    (theme: ThemePreference) => {
+      setThemePreferenceState(theme);
+      setColorScheme(theme);
+
+      void AsyncStorage.setItem('@app_theme', theme).catch((error) => {
+        console.warn('[Theme] Không thể lưu cài đặt theme:', error);
+      });
+    },
+    [setColorScheme]
+  );
 
   // Navigation
   const [activeTab, setActiveTab] = useState<Tab>('home');
@@ -151,7 +196,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [autoPlay, setAutoPlay] = useState(true);
   const [wifiOnly, setWifiOnly] = useState(true);
-  const [voice, setVoice] = useState<VoiceId>('hoai-my');
 
   // POI selection
   const [selectedMapPOIId, setSelectedMapPOIId] = useState<string | null>(null);
@@ -284,7 +328,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const [selectedVoice, setSelectedVoice] = useState('');
   const [playingPOIId, setPlayingPOIId] = useState<string | null>(null);
   const [playerProgress, setPlayerProgress] = useState(0);
   const [speechRate, setSpeechRateState] = useState(1);
@@ -685,6 +728,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        themePreference,
+        setThemePreference,
         // Navigation
         activeTab,
         setActiveTab,
@@ -717,8 +762,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLocationMode,
         wifiOnly,
         setWifiOnly,
-        voice,
-        setVoice,
 
         // Geofence / Demo
         hasFollowed,
@@ -766,8 +809,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         speechRate,
         setSpeechRate,
         showMiniPlayer,
-        selectedVoice,
-        setSelectedVoice,
       }}
     >
       {children}
