@@ -387,6 +387,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
                 player.play();
                 setIsPlaying(true);
+                setIsPlaybackBusy(false);
                 resolve(true);
               }
 

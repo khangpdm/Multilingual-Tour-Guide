@@ -152,6 +152,7 @@
     "distanceFromYou": "À {{distance}} de vous",
     "openMap": "Ouvrir la carte",
     "audioNarration": "Commentaire audio",
+    "stopNarration": "Arrêter le commentaire",
     "narrationProgress": "Progression du commentaire",
     "speed": "Vitesse {{rate}} fois",
     "pauseNarration": "Mettre en pause",

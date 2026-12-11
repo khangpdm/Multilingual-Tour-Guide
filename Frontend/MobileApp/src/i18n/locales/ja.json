@@ -152,6 +152,7 @@
     "distanceFromYou": "現在地から{{distance}}",
     "openMap": "地図を開く",
     "audioNarration": "音声ガイド",
+    "stopNarration": "音声ガイドを停止",
     "narrationProgress": "再生状況",
     "speed": "速度 {{rate}} 倍",
     "pauseNarration": "一時停止",

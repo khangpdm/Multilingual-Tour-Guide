@@ -152,6 +152,7 @@
     "distanceFromYou": "{{distance}} từ bạn",
     "openMap": "Mở bản đồ",
     "audioNarration": "Thuyết minh âm thanh",
+    "stopNarration": "Dừng thuyết minh",
     "narrationProgress": "Tiến trình thuyết minh",
     "speed": "Tốc độ {{rate}} lần",
     "pauseNarration": "Tạm dừng thuyết minh",

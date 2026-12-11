@@ -152,6 +152,7 @@
     "distanceFromYou": "현재 위치에서 {{distance}}",
     "openMap": "지도 열기",
     "audioNarration": "오디오 해설",
+    "stopNarration": "해설 중지",
     "narrationProgress": "해설 진행률",
     "speed": "속도 {{rate}}배",
     "pauseNarration": "해설 일시정지",

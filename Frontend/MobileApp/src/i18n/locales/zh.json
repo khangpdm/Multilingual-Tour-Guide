@@ -152,6 +152,7 @@
     "distanceFromYou": "距您 {{distance}}",
     "openMap": "打开地图",
     "audioNarration": "语音讲解",
+    "stopNarration": "停止讲解",
     "narrationProgress": "讲解进度",
     "speed": "{{rate}} 倍速",
     "pauseNarration": "暂停讲解",

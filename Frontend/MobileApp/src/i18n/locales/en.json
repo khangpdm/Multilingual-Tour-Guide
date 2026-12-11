@@ -152,6 +152,7 @@
     "distanceFromYou": "{{distance}} from you",
     "openMap": "Open map",
     "audioNarration": "Audio narration",
+    "stopNarration": "Stop narration",
     "narrationProgress": "Narration progress",
     "speed": "Speed {{rate}} times",
     "pauseNarration": "Pause narration",
