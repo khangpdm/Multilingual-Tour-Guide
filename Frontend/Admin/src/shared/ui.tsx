@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { X } from 'lucide-react'
 import { useAdmin } from '../admin/store'
 import { apiBase, apiFetch, responseError } from '../admin/api'
 
-export function Heading({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) { return <div className="page-heading"><div><p className="eyebrow">MULTILINGUAL TOUR GUIDE / QUẢN TRỊ</p><h1>{title}</h1><p className="page-subtitle">{detail}</p></div><div className="heading-actions">{children}</div></div> }
+export function Heading({ title, detail, eyebrow, children }: { title: string; detail: string; eyebrow?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="page-heading">
+      <div className="page-heading-copy">
+        {eyebrow ? <p className="page-heading-context">{eyebrow}</p> : <p className="eyebrow">MULTILINGUAL TOUR GUIDE</p>}
+        <h1>{title}</h1>
+        <p className="page-subtitle">{detail}</p>
+      </div>
+      {children && <div className="heading-actions">{children}</div>}
+    </div>
+  )
+}
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
-const statusNames: Record<string, string> = { published: 'Công khai', unpublished: 'Đã gỡ công khai', archived: 'Đã lưu trữ', active: 'Hoạt động', deactivated: 'Vô hiệu hóa', pending_activation: 'Chờ kích hoạt', queued: 'Chờ xử lý', processing: 'Đang xử lý', completed: 'Hoàn tất', failed: 'Thất bại', cancelled: 'Đã hủy', inactive: 'Đã tắt', ready: 'Sẵn sàng', pending: 'Đang xử lý', missing: 'Chưa có', low: 'Thấp', medium: 'Trung bình', high: 'Cao', unknown: 'Chưa đủ dữ liệu' }
-export function Status({ value }: { value: string }) { return <span className={`status-badge badge-${['failed', 'deactivated', 'unpublished', 'inactive', 'high'].includes(value) ? 'danger' : ['queued', 'processing', 'pending_activation', 'pending', 'medium'].includes(value) ? 'warn' : ['archived', 'cancelled', 'missing', 'unknown'].includes(value) ? 'neutral' : 'ready'}`}><i />{statusNames[value] || value}</span> }
+const statusNames: Record<string, string> = { published: 'Công khai', unpublished: 'Đã gỡ công khai', archived: 'Đã lưu trữ', active: 'Hoạt động', deactivated: 'Vô hiệu hóa', locked: 'Đã khóa', pending_activation: 'Chờ kích hoạt', queued: 'Chờ xử lý', processing: 'Đang xử lý', completed: 'Hoàn tất', failed: 'Thất bại', cancelled: 'Đã hủy', inactive: 'Đã tắt', ready: 'Sẵn sàng', pending: 'Đang xử lý', missing: 'Chưa có', low: 'Thấp', medium: 'Trung bình', high: 'Cao', unknown: 'Chưa đủ dữ liệu' }
+export function Status({ value }: { value: string }) { return <span className={`status-badge badge-${['failed', 'locked', 'deactivated', 'unpublished', 'inactive', 'high'].includes(value) ? 'danger' : ['queued', 'processing', 'pending_activation', 'pending', 'medium'].includes(value) ? 'warn' : ['archived', 'cancelled', 'missing', 'unknown'].includes(value) ? 'neutral' : 'ready'}`}><i />{statusNames[value] || value}</span> }
 export function Notice({ children }: { children: ReactNode }) { return <p className="admin-notice" role="status">{children}</p> }
 export function Empty({ text = 'Không có dữ liệu phù hợp.' }: { text?: string }) { return <div className="empty-note">{text}</div> }
 function isDialogBackdrop(event: MouseEvent<HTMLDialogElement>) {
@@ -20,14 +32,19 @@ export function CrudDialog({ title, children, onClose, size = 'default' }: { tit
     const previous = document.activeElement as HTMLElement | null
     const notifications = document.getElementById('admin-notifications')
     const parent = notifications?.parentElement
-    dialog.current?.showModal()
-    if (notifications) dialog.current?.appendChild(notifications)
+    const element = dialog.current
+    element?.showModal()
+    if (notifications) element?.appendChild(notifications)
     return () => {
-      if (notifications && parent) parent.appendChild(notifications)
+      element?.close()
+      if (notifications?.parentElement === element && notifications) {
+        const destination = parent?.isConnected ? parent : document.body
+        destination.appendChild(notifications)
+      }
       previous?.focus()
     }
   }, [])
-  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => { event.preventDefault(); onClose() }} aria-label={title}><div className="crud-dialog-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label="Đóng biểu mẫu" onClick={onClose}>×</button></div>{children}</dialog>
+  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => { event.preventDefault(); onClose() }} aria-label={title}><div className="crud-dialog-head"><h2>{title}</h2><button type="button" className="dialog-close-button" aria-label="Đóng biểu mẫu" onClick={onClose}><X size={18} strokeWidth={1.8} /></button></div><div className="crud-dialog-body">{children}</div></dialog>
 }
 export function DemoNotice() { const { error, busy } = useAdmin(); return <>{busy && <Notice>Đang đồng bộ dữ liệu…</Notice>}{error && <p className="admin-error" role="alert">{error}</p>}</> }
 export function usePagination<T>(items: T[]) {

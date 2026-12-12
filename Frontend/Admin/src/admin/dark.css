@@ -1,0 +1,87 @@
+.topbar .theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .topbar .breadcrumbs { min-width: 0; }
+  .topbar .breadcrumbs strong { overflow: hidden; text-overflow: ellipsis; }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: #101821;
+  --card: #18232e;
+  --foreground: #edf3f7;
+  --muted-foreground: #aebdca;
+  --border: #364555;
+  --surface-muted: #22303d;
+  --primary: #64dcb0;
+  --primary-dark: #9aebcc;
+  --primary-soft: #203c37;
+  --focus: #64dcb0;
+  --success-bg: #203c37;
+  --success-text: #9aebcc;
+  --warning-bg: #403220;
+  --warning-text: #ffda91;
+  --danger-bg: #45292e;
+  --danger-text: #ffbfc2;
+  --shadow-soft: 0 1px 2px #0004;
+  --shadow-float: 0 10px 30px #0006;
+}
+
+.dark :is(.primary-button, .page-current, .roles-options button[aria-pressed='true']) {
+  color: var(--background);
+}
+
+.dark :is(.navigation-results, .dropdown-menu, .donut::before, .field :is(input, textarea, select), .stat-heading select, .offline-problem-item, .native-dialog) {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.dark :is(.audit-entry pre, .bar-track, .stat-progress-track, .trend-chart, .progress-track, .offline-status, .overview-page .empty-note, .table-wrap tbody tr.row-menu-open) {
+  background: var(--surface-muted);
+}
+
+.dark :is(.navigation-search, .dialog-close-button, .menu-button, .overview-page .mini-kpi > span,
+  .stat-card p, .stat-card small, .stat-caption, .stat-legend small, .stat-series,
+  .stat-data, .stat-footnote, .stat-audio-summary dt, .muted-cell, .poi-cell span, .issue-row) {
+  color: var(--muted-foreground);
+}
+
+.dark :is(.overview-page .mini-kpi strong, .donut-total) { color: var(--foreground); }
+.dark :is(.stat-donut-label, .stat-chart-scroll text, .chart-axis-label, .donut-caption) { fill: var(--muted-foreground); }
+.dark .donut-total { fill: var(--foreground); }
+.dark :is(.chart-gridline, .chart-grid-line) { stroke: var(--border); }
+.dark .trend-dot { fill: var(--card); }
+.dark :is(.overview-page .mini-kpi small, .stat-big-number) { color: #8cdaff; }
+.dark .overview-page .mini-kpi small { background: var(--surface-muted); }
+.dark td { border-color: var(--border); }
+
+.dark :is(.admin-demo, .offline-published, .offline-ready, .success-banner, .admin-image-grid .cover-selected) {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.dark :is(.warning-box, .demo-banner, .offline-building, .offline-problems, .history-table .history-changed td) {
+  background: var(--warning-bg);
+  border-color: var(--border);
+  color: var(--warning-text);
+}
+
+.dark :is(.history-change-label, .demo-banner span, .demo-banner button, .status-processing) { color: var(--warning-text); }
+.dark :is(.offline-failed, .account-row-actions > .danger-button:hover) { background: var(--danger-bg); color: var(--danger-text); }
+.dark :is(.status-warning, .readiness-list) { color: var(--danger-text); }
+.dark :is(.status-ready, .positive-change) { color: var(--success-text); }
+
+.dark .poi-mobile-preview {
+  color-scheme: light;
+  --foreground: #0f172a;
+  --muted-foreground: #586980;
+  --border: #e2e8f0;
+  --primary: #047857;
+  color: var(--foreground);
+}

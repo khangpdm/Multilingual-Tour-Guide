@@ -16,6 +16,7 @@ export interface POI {
   zoneId?: string;
   qrCode?: string;
   audioUrls?: Record<string, string>;
+  audioLocales?: Record<string, string>;
   geofence_radius_m: number;
 }
 
@@ -36,6 +37,7 @@ export interface PublicPOI {
       introduction?: string | null;
       address?: string | null;
       audio_url?: string | null;
+      audio_fallback_locale?: string | null;
     }
   >;
   geofence_radius_m: number;
@@ -88,6 +90,7 @@ export function mapPOI(item: PublicPOI): POI {
   const scripts: Record<string, string> = {};
   const addresses: Record<string, string | null> = {};
   const audioUrls: Record<string, string> = {};
+  const audioLocales: Record<string, string> = {};
 
   for (const [locale, content] of Object.entries(item.content)) {
     names[locale] = content.name || item.content.en?.name || '';
@@ -95,6 +98,7 @@ export function mapPOI(item: PublicPOI): POI {
     scripts[locale] = content.text || '';
     addresses[locale] = content.address || null;
     audioUrls[locale] = assetUrl(content.audio_url);
+    audioLocales[locale] = content.audio_fallback_locale || locale;
   }
 
   return {
@@ -106,6 +110,7 @@ export function mapPOI(item: PublicPOI): POI {
     ttsScript: scripts,
     address: addresses,
     audioUrls,
+    audioLocales,
     category: CATEGORY_ALIASES[item.category] || 'landmark',
     lat: item.location.lat,
     lng: item.location.lng,
@@ -114,9 +119,38 @@ export function mapPOI(item: PublicPOI): POI {
   };
 }
 
-export async function fetchPOIs(): Promise<POI[]> {
-  const data = await httpGet<{ updated_pois: PublicPOI[] }>('/poi/load-all');
-  return data.updated_pois.map(mapPOI);
+let syncedPOIs = new Map<string, POI>();
+let syncTimestamp = '';
+let syncLanguages = '';
+let pendingSync: Promise<POI[]> | undefined;
+
+export function fetchPOIs(): Promise<POI[]> {
+  if (pendingSync) return pendingSync;
+  const query = syncTimestamp
+    ? `?updated_after=${encodeURIComponent(syncTimestamp)}&sync_languages=${encodeURIComponent(syncLanguages)}`
+    : '';
+  pendingSync = httpGet<{
+    updated_pois: PublicPOI[];
+    deleted_poi_ids: string[];
+    full_sync?: boolean;
+    sync_timestamp?: string;
+    sync_languages?: string;
+  }>(`/poi/load-all${query}`)
+    .then((data) => {
+      const next = query && data.full_sync === false ? new Map(syncedPOIs) : new Map<string, POI>();
+      for (const id of data.deleted_poi_ids ?? []) next.delete(id);
+      for (const item of data.updated_pois) next.set(item.poi_id, mapPOI(item));
+      syncedPOIs = next;
+      const timestamp = Date.parse(data.sync_timestamp ?? '');
+      // Overlap by one second for records committed during a request.
+      syncTimestamp = Number.isFinite(timestamp) ? new Date(timestamp - 1000).toISOString() : '';
+      syncLanguages = data.sync_languages ?? '';
+      return [...next.values()].sort((first, second) => first.id.localeCompare(second.id));
+    })
+    .finally(() => {
+      pendingSync = undefined;
+    });
+  return pendingSync;
 }
 
 export async function fetchPOIDetail(poiId: string): Promise<POI> {

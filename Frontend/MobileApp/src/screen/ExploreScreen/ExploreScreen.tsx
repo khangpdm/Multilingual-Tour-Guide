@@ -8,6 +8,7 @@ import {
 } from '@/data/pois';
 import { useApp } from '@/store/AppContext';
 import React, { useMemo } from 'react';
+import { TourEntry } from '@/screen/TourScreen/TourEntry';
 import { FlatList, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getImageSource } from '@/utils/imageSource';
 
@@ -222,6 +223,11 @@ export default function ExploreScreen() {
         data={filteredPOIs}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
+        ListHeaderComponent={
+          <View className="mb-4">
+            <TourEntry />
+          </View>
+        }
         contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
         ListEmptyComponent={
           <View className="flex flex-col items-center justify-center px-4 py-16">

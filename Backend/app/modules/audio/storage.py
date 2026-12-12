@@ -1,9 +1,11 @@
 import io
+import hashlib
+from uuid import uuid4
 
 from mutagen.mp3 import MP3, HeaderNotFoundError
 
+from app.core.config import AUDIO_DIR
 from app.core.utils import fail
-from app.modules.media.storage import store_bytes
 
 AUDIO_LIMIT = 15 * 1024 * 1024
 
@@ -21,4 +23,12 @@ def checked_mp3(data):
 
 
 def store_audio_bytes(data: bytes):
-    return store_bytes(data, "mp3")
+    """Persist an MP3 in the audio-owned storage directory.
+
+    The public asset URL stays compatible with existing POI content. Audio
+    storage no longer depends on the media module's generic image writer.
+    """
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    path = AUDIO_DIR / f"{uuid4().hex}.mp3"
+    path.write_bytes(data)
+    return f"/admin/assets/{path.name}", hashlib.sha256(data).hexdigest()
