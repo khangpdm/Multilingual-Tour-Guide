@@ -19,6 +19,7 @@ from app.core.utils import fail, public
 from app.db.connection import database
 from app.modules.media.storage import asset_path
 from app.modules.offline.routes import query, verify_bundle
+from app.modules.tours.publication import published_tours
 from pathlib import Path
 
 router = APIRouter(tags=['Mobile'])
@@ -95,6 +96,17 @@ def public_poi(record, locales=None):
 def languages():
     records = sorted(database.fetch_all('languages', {'is_active': True}), key=lambda item: item['display_order'])
     return {'languages': [{key: record[key] for key in ('code', 'name', 'native_name', 'is_default', 'display_order')} for record in records]}
+
+
+@router.get('/tours')
+def tours(response: Response):
+    eligible = {}
+    for poi in active_pois():
+        english = poi.get('content', {}).get('en') or {}
+        if all((english.get(field) or '').strip() for field in ('name', 'text', 'audio_url')):
+            eligible[poi['poi_id']] = poi['zone_id']
+    response.headers['Cache-Control'] = 'no-store'
+    return {'tours': published_tours(eligible)}
 
 
 @router.get('/poi/load-all')
@@ -256,7 +268,7 @@ def available_audio(body: AudioRequest, response: Response):
             # 4. Kiểm tra bản ghi nội dung ngôn ngữ đích
             cursor.execute(
                 """
-                SELECT audio_url, audio_sha256, audio_source
+                SELECT audio_url, audio_sha256, audio_source, text
                 FROM poi_content
                 WHERE poi_id = %s
                   AND language_code = %s
@@ -271,6 +283,13 @@ def available_audio(body: AudioRequest, response: Response):
                     422,
                     'TARGET_CONTENT_NOT_FOUND',
                     'Target language content record is required.'
+                )
+
+            if not target_content['text']:
+                fail(
+                    422,
+                    'TARGET_SCRIPT_NOT_FOUND',
+                    'Target language script is required to generate audio.'
                 )
 
             # 5. Audio đã sẵn sàng thì không tạo task
@@ -346,6 +365,8 @@ def available_audio(body: AudioRequest, response: Response):
                         body.poi_id,
                         body.target_locale,
                         json.dumps({
+                            'text_hash': hashlib.sha256(target_content['text'].encode('utf-8')).hexdigest(),
+                            'audio_sha256': target_content['audio_sha256'],
                             'retranslate': False,
                             'replace_uploaded_audio': False,
                             'priority': 1,

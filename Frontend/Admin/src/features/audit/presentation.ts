@@ -1,4 +1,6 @@
 export const auditActions: Record<string, string> = {
+  'tour.create': 'Tạo tour', 'tour.update': 'Cập nhật tour',
+  'tour.publish': 'Phát hành tour', 'tour.withdraw': 'Thu hồi tour',
   'poi.create': 'Tạo địa điểm', 'poi.update': 'Cập nhật thông tin địa điểm',
   'poi.content_edit': 'Chỉnh sửa nội dung thuyết minh', 'poi.archive': 'Lưu trữ địa điểm',
   'poi.restore': 'Khôi phục địa điểm', 'poi.version_restore': 'Khôi phục phiên bản nội dung',

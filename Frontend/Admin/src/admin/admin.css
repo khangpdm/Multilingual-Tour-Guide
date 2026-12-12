@@ -12,6 +12,7 @@
 .pagination select { border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: var(--card); }
 .locale-status { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 11px; }
 .regenerate-panel { display: grid; gap: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.audio-action-hint { margin: 0; color: var(--muted-foreground); }
 .spatial-map, .trend-chart { margin: 24px 0; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: #f5f9f7; }
 .spatial-map svg, .trend-chart svg { display: block; width: 100%; height: auto; }
 .tabs { overflow-x: auto; }
@@ -100,7 +101,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .crud-dialog-head h2 { margin: 0; font-size: 18px; }
 .crud-dialog .admin-form { gap: 15px; }
 .crud-dialog .admin-notice { margin: 0; }
-.crud-dialog.dialog-wide { width: min(1100px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 40px); }
+.crud-dialog.dialog-wide { width: min(980px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 40px); }
+.crud-dialog.dialog-wide .crud-dialog-body { padding: 16px; }
+.crud-dialog.dialog-wide .tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 12px; overflow: visible; }
+.crud-dialog.dialog-wide .tabs button { min-width: 0; min-height: 34px; padding: 6px 5px; font-size: 12px; white-space: normal; line-height: 1.25; }
+.crud-dialog.dialog-wide .admin-form { gap: 12px; }
+@media (max-width: 860px) {
+  .crud-dialog.dialog-wide .tabs { display: flex; overflow-x: auto; }
+  .crud-dialog.dialog-wide .tabs button { white-space: nowrap; }
+}
 .record-list { display: grid; gap: 10px; }
 .record-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 16px; text-align: left; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); font: inherit; cursor: pointer; }
 .record-row:hover { background: #f3f7f5; border-color: var(--primary); }

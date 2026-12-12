@@ -1,12 +1,15 @@
 import { toast } from 'sonner'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { activeTask, dateLabel, emptyContent, enqueue, poiName, stamp, uid, useAdmin } from '../../admin/store'
-import type { Content, Data, OfflineRelease, Permission, Poi, Zone } from '../../admin/types'
+import { useNavigate } from 'react-router-dom'
+import { dateLabel, poiName, uid, useAdmin } from '../../admin/store'
+import type { OfflineRelease, Zone } from '../../admin/types'
 import { api, assetUrl, listAll } from '../../admin/api'
 import { GeofenceConfig } from './GeofenceConfig'
 import { ZoneBoundaryMap } from './ZoneBoundaryMap'
-import { CrudDialog, Empty, Field, Heading, Notice, Status, usePagination } from '../../shared/ui'
+import { Empty, Field, Heading, Notice, Status, usePagination } from '../../shared/ui'
+
+import { bounds, boundaryError, rectangle, type Vertex } from './zoneGeometry'
+import './zones.css'
 
 type ZonePack = OfflineRelease & { latest_built_at: string | null }
 const packStatuses = {
@@ -111,13 +114,22 @@ export function ZoneEditor({ id }: { id: string }) {
   const original = data.zones.find(zone => zone.zone_id === id)
   const [draft, setDraft] = useState<Zone>(original ? structuredClone(original) : { zone_id: uid('zone'), name: '', map_region: { bbox: [106.68, 10.76, 106.72, 10.80], min_zoom: 11, max_zoom: 16 }, is_active: true })
   const [uploading, setUploading] = useState(false)
-  const [boundaryText, setBoundaryText] = useState(original?.boundary ? JSON.stringify(original.boundary, null, 2) : '')
-
-  let boundary: [number, number][] = []
+  const [drawing, setDrawing] = useState(false)
+  const legacy = original?.map_region.bbox
+  const initialRing = original?.boundary || (legacy ? rectangle([legacy[0],legacy[1]], [legacy[2],legacy[3]]) : [])
+  const [boundaryText, setBoundaryText] = useState(initialRing.length ? JSON.stringify(initialRing) : '')
+  let boundary: Vertex[] = []
+  let shapeError = ''
   try {
-    const parsed = JSON.parse(boundaryText || '[]')
-    if (Array.isArray(parsed) && parsed.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) boundary = parsed
-  } catch { /* A partial JSON draft is validated on save. */ }
+    const parsed: unknown = JSON.parse(boundaryText || '[]')
+    if (!Array.isArray(parsed)) throw new Error()
+    shapeError = boundaryError(parsed)
+    if (!shapeError) boundary = parsed
+  } catch { shapeError = 'Dùng danh sách các cặp [kinh độ, vĩ độ] và lặp lại điểm đầu để khép kín.' }
+  const duplicate = data.zones.some(zone => zone.zone_id !== draft.zone_id && zone.name.toLocaleLowerCase('vi') === draft.name.trim().toLocaleLowerCase('vi'))
+  const canSave = Boolean(draft.name.trim() && !duplicate && !shapeError && !drawing && draft.map_region.min_zoom <= draft.map_region.max_zoom)
+  const activePois = original ? data.pois.filter(poi => poi.zone_id === id && poi.status === 'active') : []
+  const zoneTours = original ? data.tours.filter(tour => tour.zone_id === id) : []
 
   async function uploadCover(file: File) {
     setUploading(true)
@@ -133,32 +145,36 @@ export function ZoneEditor({ id }: { id: string }) {
     }
   }
 
-  function useBoundary(points: [number, number][]) {
-    const longitudes = points.map(([longitude]) => longitude)
-    const latitudes = points.map(([, latitude]) => latitude)
-    const bbox = [Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]
-    setBoundaryText(JSON.stringify(points))
-    setDraft(current => ({ ...current, map_region: { ...current.map_region, bbox } }))
-  }
-
   if (id !== 'new' && !original) return <Empty text="Không tìm thấy khu vực." />
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (!canSave) return
     try {
-      const [minLng, minLat, maxLng, maxLat] = draft.map_region.bbox
-      if (!draft.name.trim() || draft.name.length > 100 || data.zones.some(zone => zone.zone_id !== draft.zone_id && zone.name.toLowerCase() === draft.name.trim().toLowerCase())) throw new Error('Tên khu vực cần duy nhất, 1–100 ký tự.')
-      if (![minLng, minLat, maxLng, maxLat].every(Number.isFinite) || minLng >= maxLng || minLat >= maxLat || maxLng - minLng > 1 || maxLat - minLat > 1 || minLng < -180 || maxLng > 180 || minLat < -90 || maxLat > 90) throw new Error('Bounding box hợp lệ, min < max; mỗi chiều tối đa 1°.')
-      if (draft.map_region.min_zoom > draft.map_region.max_zoom) throw new Error('Zoom nhỏ nhất không vượt zoom lớn nhất.')
       const names = Object.fromEntries(Object.entries(draft.names ?? {}).map(([locale, name]) => [locale, name.trim()]).filter(([, name]) => name))
-      const body = { name: draft.name.trim(), names, description: draft.description?.trim() || null, cover_image: draft.cover_image || null, map_region: draft.map_region, is_active: draft.is_active, boundary: boundaryText.trim() ? JSON.parse(boundaryText) : null }
-      await mutate({ permission: 'system.manage_constants', path: original ? `/admin/zones/${id}` : '/admin/zones', method: original ? 'PUT' : 'POST', body, action: original ? 'zone.update' : 'zone.create', target: draft.zone_id, before: original, after: body, demo: current => ({ ...current, zones: original ? current.zones.map(zone => zone.zone_id === id ? { ...draft, ...body } : zone) : [...current.zones, { ...draft, ...body }] }) }); toast.success('Đã lưu khu vực.'); navigate('/zones')
+      const body = { name: draft.name.trim(), names, description: draft.description?.trim() || null, cover_image: draft.cover_image || null, map_region: { ...draft.map_region, bbox: boundaryText === JSON.stringify(initialRing) && original ? original.map_region.bbox : bounds(boundary) }, is_active: draft.is_active, boundary: original && !original.boundary && boundaryText === JSON.stringify(initialRing) ? null : boundary }
+      const saved = await mutate<Zone>({ permission: 'system.manage_constants', path: original ? `/admin/zones/${id}` : '/admin/zones', method: original ? 'PUT' : 'POST', body, action: original ? 'zone.update' : 'zone.create', target: draft.zone_id, before: original, after: body, demo: current => ({ ...current, zones: original ? current.zones.map(zone => zone.zone_id === id ? { ...draft, ...body } : zone) : [...current.zones, { ...draft, ...body }] }) })
+      toast.success(original ? 'Đã lưu khu vực.' : 'Đã tạo khu vực.')
+      navigate(original ? '/zones' : '/zones/' + (saved?.zone_id ?? draft.zone_id) + '/edit', { replace: true })
     } catch (error) { toast.error((error as Error).message) }
   }
   return <form className="panel admin-form" onSubmit={save}>
-    {original?.is_active && mode === 'live' && can('offline.manage') && <div className="admin-actions">
+    {original && <section className="zone-editor-summary" aria-label="Tóm tắt khu vực">
+      <div><span>POI hoạt động</span><strong>{activePois.length}</strong></div>
+      <div><span>Tour</span><strong>{zoneTours.length}</strong></div>
+      <div><span>Gói offline</span><strong>Quản lý riêng</strong></div>
+      <div><span>Trạng thái</span><Status value={draft.is_active ? 'active' : 'inactive'} /></div>
+    </section>}
+    {original && <div className="zone-editor-actions">
+      {original?.is_active && mode === 'live' && can('offline.manage') && <div className="admin-actions">
       <button type="button" className="secondary-button" disabled={busy || uploading} onClick={() => navigate(`/offline-packs?zone=${encodeURIComponent(original.zone_id)}`)}>Tạo gói offline</button>
+      </div>}
+      {original?.is_active && can('poi.create') && <button type="button" className="secondary-button" onClick={() => navigate('/pois/new?zone=' + encodeURIComponent(original.zone_id))}>Thêm địa điểm</button>}
+      {original?.is_active && <button type="button" className="secondary-button" onClick={() => navigate('/tours?zone=' + encodeURIComponent(original.zone_id))}>Quản lý tour</button>}
     </div>}
     <fieldset disabled={!can('system.manage_constants') || busy || uploading}><Field label="Tên khu vực"><input required maxLength={100} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></Field>
+    {duplicate && <p className="admin-error" role="alert">Tên khu vực đã được sử dụng.</p>}
+    <ZoneBoundaryMap bbox={draft.map_region.bbox} boundary={boundary} disabled={!can('system.manage_constants') || busy || uploading} onChange={ring => setBoundaryText(JSON.stringify(ring))} onDrawing={setDrawing} />
+    <details className="zone-extra"><summary>Thông tin bổ sung</summary>
     <div className="form-grid">{data.languages.filter(language => language.is_active).map(language => <Field key={language.code} label={`Tên khu vực · ${language.native_name}`}>
       <input maxLength={100} value={draft.names?.[language.code] ?? ''} onChange={event => setDraft({ ...draft, names: { ...draft.names, [language.code]: event.target.value } })} />
     </Field>)}</div>
@@ -169,6 +185,7 @@ export function ZoneEditor({ id }: { id: string }) {
     }} /></Field>
     {uploading && <p role="status">Đang tải ảnh bìa…</p>}
     {draft.cover_image && <div className="admin-actions"><img src={assetUrl(draft.cover_image)} width={150} alt="Ảnh bìa khu vực" /><button type="button" className="secondary-button" onClick={() => setDraft({ ...draft, cover_image: null })}>Gỡ ảnh bìa</button></div>}
+    </details>
     {original && <details><summary>Điểm tham quan và audio trong khu vực</summary>
       {data.pois.filter(poi => poi.zone_id === id).map(poi => <p key={poi.poi_id}>
         {poiName(poi)} · {poi.status === 'active' ? 'Hoạt động' : 'Đã lưu trữ'} · {data.languages.filter(language => language.is_active).map(language => {
@@ -177,6 +194,14 @@ export function ZoneEditor({ id }: { id: string }) {
         }).join(' · ')}
       </p>)}
     </details>}
-    <ZoneBoundaryMap bbox={draft.map_region.bbox} boundary={boundary} disabled={!can('system.manage_constants') || busy || uploading} onChange={useBoundary} />
-    <details><summary>Tọa độ và mức zoom nâng cao</summary><div className="form-grid">{['Kinh độ nhỏ nhất', 'Vĩ độ nhỏ nhất', 'Kinh độ lớn nhất', 'Vĩ độ lớn nhất'].map((label, index) => <Field key={label} label={label}><input required type="number" step="any" min={index % 2 ? -90 : -180} max={index % 2 ? 90 : 180} value={draft.map_region.bbox[index]} onChange={event => setDraft({ ...draft, map_region: { ...draft.map_region, bbox: draft.map_region.bbox.map((value, position) => position === index ? event.target.valueAsNumber : value) } })} /></Field>)}{(['min_zoom', 'max_zoom'] as const).map(key => <Field key={key} label={key === 'min_zoom' ? 'Zoom nhỏ nhất' : 'Zoom lớn nhất'}><input required type="number" min={0} max={22} step={1} value={draft.map_region[key]} onChange={event => setDraft({ ...draft, map_region: { ...draft.map_region, [key]: event.target.valueAsNumber } })} /></Field>)}</div><Field label="Polygon ranh giới (JSON, cặp kinh độ/vĩ độ; điểm cuối trùng điểm đầu)"><textarea rows={5} value={boundaryText} onChange={event => setBoundaryText(event.target.value)} placeholder="[[106.68,10.76],[106.72,10.76],[106.72,10.80],[106.68,10.76]]" /></Field></details><label className="admin-check"><input type="checkbox" checked={draft.is_active} onChange={event => setDraft({ ...draft, is_active: event.target.checked })} />Khu vực đang bật</label><Notice>Muốn tắt khu vực, hãy chuyển hoặc lưu trữ toàn bộ điểm tham quan đang hoạt động trong khu vực.</Notice>{can('system.manage_constants') && <button className="primary-button">Lưu khu vực</button>}</fieldset></form>
+    <details className="zone-extra"><summary>Tọa độ nâng cao</summary>
+      <Field label="Đường bao (cặp kinh độ, vĩ độ)"><textarea aria-label="Đường bao (cặp kinh độ, vĩ độ)" rows={3} disabled={drawing} value={boundaryText} onChange={e => setBoundaryText(e.target.value)} placeholder="[[106.68,10.76],[106.70,10.76],[106.69,10.78],[106.68,10.76]]" /></Field>
+      {(['min_zoom', 'max_zoom'] as const).map(key => <Field key={key} label={key === 'min_zoom' ? 'Zoom nhỏ nhất' : 'Zoom lớn nhất'}><input required type="number" min={0} max={22} value={Number.isFinite(draft.map_region[key]) ? draft.map_region[key] : ''} onChange={e => setDraft({ ...draft, map_region: { ...draft.map_region, [key]: e.target.valueAsNumber } })} /></Field>)}
+      {draft.map_region.min_zoom > draft.map_region.max_zoom && <p className="admin-error">Zoom nhỏ nhất vượt zoom lớn nhất.</p>}
+    </details>
+    {boundaryText && shapeError && <p className="admin-error" role="alert">{shapeError}</p>}
+    {original && <label className="admin-check"><input type="checkbox" checked={draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} />Khu vực đang bật</label>}
+    {original?.is_active && !draft.is_active && <Notice>Khu vực còn {activePois.length} POI hoạt động và {zoneTours.length} tour. Hãy xử lý các dữ liệu này trước khi tắt khu vực.</Notice>}
+    {can('system.manage_constants') && <button className="primary-button" disabled={!canSave}>{original ? 'Lưu khu vực' : 'Tạo khu vực'}</button>}
+    </fieldset></form>
 }

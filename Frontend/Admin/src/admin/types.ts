@@ -1,4 +1,5 @@
 export const permissionGroups = {
+  tour_management: ['tour.manage', 'tour.publish'],
   poi_management: ['poi.create', 'poi.edit', 'poi.delete', 'poi.view', 'poi.assign_qr'],
   content_moderation: ['content.unpublish', 'content.restore', 'content.flag'],
   audio_tasks: ['audio.trigger_regenerate', 'audio.view_tasks', 'audio.cancel_task', 'audio.retry_task'],
@@ -15,6 +16,7 @@ export type Permission = typeof permissionGroups[keyof typeof permissionGroups][
 export const permissions = Object.values(permissionGroups).flat() as Permission[]
 
 export const permissionGroupLabels: Record<keyof typeof permissionGroups, string> = {
+  tour_management: 'Quản lý tour',
   poi_management: 'Quản lý điểm tham quan',
   content_moderation: 'Kiểm duyệt nội dung',
   audio_tasks: 'Tác vụ âm thanh',
@@ -28,6 +30,8 @@ export const permissionGroupLabels: Record<keyof typeof permissionGroups, string
 }
 
 export const permissionLabels: Record<Permission, string> = {
+  'tour.manage': 'Soạn và chỉnh sửa tour',
+  'tour.publish': 'Phát hành và thu hồi tour',
   'poi.create': 'Tạo điểm tham quan',
   'poi.edit': 'Sửa điểm tham quan',
   'poi.delete': 'Xóa điểm tham quan',
@@ -73,7 +77,9 @@ export type Account = { user_id: string; username?: string | null; email: string
 export type Role = { role_id: string; name: string; level: number; permissions: Permission[]; is_system: boolean }
 export type AudioTask = { task_id: string; poi_id: string; language_code: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'; progress: number; error: string | null; retry_count: number; created_by: string | null; created_by_name?: string | null; created_by_email?: string | null; created_at: string; started_at: string | null; finished_at: string | null }
 export type Audit = { log_id: string; actor_user_id: string; actor_email: string; action: string; target_id: string; before: unknown; after: unknown; timestamp: string }
-export type Data = { languages: Language[]; zones: Zone[]; pois: Poi[]; accounts: Account[]; roles: Role[]; tasks: AudioTask[]; audit: Audit[] }
+export type Itinerary = { name: string; zone_id: string; poi_ids: string[]; description?: string; duration_minutes?: number | null; names?: Record<string, string>; stop_notes?: Record<string, string> }
+export type Tour = Itinerary & { tour_id: string; revision: number; published_version: number; published: Itinerary | null; updated_at: string }
+export type Data = { languages: Language[]; zones: Zone[]; tours: Tour[]; pois: Poi[]; accounts: Account[]; roles: Role[]; tasks: AudioTask[]; audit: Audit[] }
 export type Capabilities = { local_database?: boolean; media_uploads?: boolean; audio_tasks?: boolean; tts?: boolean; offline_packs?: boolean; permission_catalog?: Permission[] }
 export type Session = { user: Account; permissions: Permission[]; capabilities?: Capabilities }
 export type OfflinePart = { language_code: string; status: string; file_url: string | null; sha256: string | null; size_bytes: number | null }

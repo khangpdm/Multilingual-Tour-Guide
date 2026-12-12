@@ -310,6 +310,10 @@ class MySQLDatabase:
             self._ensure_column(cur, "zone", "names", "JSON NULL")
             self._ensure_column(cur, "zone", "description", "TEXT NULL")
             self._ensure_column(cur, "zone", "cover_image", "VARCHAR(500) NULL")
+            self._ensure_column(cur, "guided_tours", "details", "JSON NULL")
+            cur.execute("""INSERT IGNORE INTO guided_tour_versions (tour_id, version, snapshot, published_at)
+                           SELECT tour_id, published_version, published, updated_at FROM guided_tours
+                           WHERE published IS NOT NULL AND published_version > 0""")
             self._ensure_column(cur, "analytics_events", "duration_ms", "INT UNSIGNED NULL")
             cur.execute("CREATE TABLE IF NOT EXISTS poi_versions (poi_id VARCHAR(36) NOT NULL,content_version INT NOT NULL,document JSON NOT NULL,saved_by VARCHAR(36) NOT NULL,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),PRIMARY KEY(poi_id,content_version)) ENGINE=InnoDB")
             cur.execute("CREATE TABLE IF NOT EXISTS admin_settings (name VARCHAR(100) PRIMARY KEY,value JSON NOT NULL) ENGINE=InnoDB")
@@ -363,7 +367,7 @@ class MySQLDatabase:
                 if not role or not role["is_system"]:
                     raise RuntimeError(f"The reserved {role_id} role conflicts with an existing custom role.")
                 for permission in PERMISSIONS:
-                    if permission in MANAGEMENT_PERMISSIONS or (level == 1 and permission.split(".")[0] not in {"poi", "audio", "offline"}):
+                    if permission in MANAGEMENT_PERMISSIONS or (level == 1 and permission != "tour.manage" and permission.split(".")[0] not in {"poi", "audio", "offline"}):
                         continue
                     cur.execute("INSERT IGNORE INTO role_permissions (role_id,permission_id) VALUES (%s,%s)", (role_id, permission))
             cur.execute("SELECT level,is_system FROM roles WHERE id='super_admin'")

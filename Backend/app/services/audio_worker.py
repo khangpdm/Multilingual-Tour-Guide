@@ -132,20 +132,6 @@ async def process_audio_tasks_loop(db_pool):
                     await conn.commit()
 
                     try:
-                        await cursor.execute(
-                            """
-                            SELECT name, text FROM poi_content
-                            WHERE poi_id = %s AND language_code='en'
-                            """,
-                            (poi_id,)
-                        )
-                        base_content = await cursor.fetchone()
-                        if not base_content:
-                            raise RuntimeError("Không tìm thấy nội dung để sinh audio")
-
-                        poi_name, poi_text = base_content[0], base_content[1]
-                        full_text_to_speak = f"{poi_name}. {poi_text}"
-
                         # Parse options của task
                         if isinstance(options_json, dict):
                             options = options_json
@@ -162,10 +148,9 @@ async def process_audio_tasks_loop(db_pool):
                         # Kiểm tra bản ghi nội dung của ngôn ngữ đích
                         await cursor.execute(
                             """
-                            SELECT audio_source
+                            SELECT name, text, audio_source, audio_sha256
                             FROM poi_content
-                            WHERE poi_id = %s
-                            AND language_code = %s
+                            WHERE poi_id = %s AND language_code = %s
                             """,
                             (poi_id, language_code)
                         )
@@ -177,38 +162,28 @@ async def process_audio_tasks_loop(db_pool):
                                 f"Không tìm thấy poi_content cho ngôn ngữ {language_code}"
                             )
 
-                        if (
-                            target_content[0] == "UPLOADED"
-                            and not replace_uploaded_audio
-                        ):
+                        if target_content[2] == "UPLOADED" and not replace_uploaded_audio:
                             raise RuntimeError(
                                 "Audio đã được upload thủ công, không được phép ghi đè"
                             )
 
-                        text_to_tts = full_text_to_speak
-                        translation_retries = 0
-
-                        if language_code != 'en':
-                            text_to_tts, translation_retries = await translate_with_retry(
-                                text=full_text_to_speak,
-                                source="en",
-                                target=language_code,
-                                max_retries=3
-                            )
-
-                            print(
-                                f"[+] Dịch thành công POI {poi_id} "
-                                f"({language_code}), số lần retry: {translation_retries}"
-                            )
+                        if not target_content[1]:
+                            raise RuntimeError("Không tìm thấy kịch bản cho ngôn ngữ đích")
+                        text_to_tts = f"{target_content[0] or ''}. {target_content[1]}".strip()
+                        expected_hash = options.get("text_hash")
+                        actual_hash = hashlib.sha256(target_content[1].encode("utf-8")).hexdigest()
+                        if expected_hash and expected_hash != actual_hash:
+                            raise RuntimeError("Kịch bản đã thay đổi trong lúc tạo audio")
+                        if options.get("audio_sha256") != target_content[3]:
+                            raise RuntimeError("Audio đã thay đổi trong lúc tạo audio")
 
                         await cursor.execute(
                             """
                             UPDATE audio_tasks
-                            SET progress = 40,
-                                retry_count = retry_count + %s
+                            SET progress = 40
                             WHERE id = %s
                             """,
-                            (translation_retries, task_id)
+                            (task_id,)
                         )
                         await conn.commit()
 

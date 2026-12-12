@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from 'sonner'
 
-export function AdminToaster() {
+export function AdminToaster({ theme }: { theme: 'light' | 'dark' }) {
   const [container] = useState(() => {
     const element = document.createElement('div')
     element.id = 'admin-notifications'
@@ -16,7 +16,7 @@ export function AdminToaster() {
 
   return createPortal(<Toaster
     position="top-right"
-    theme="light"
+    theme={theme}
     richColors
     closeButton
     duration={5000}

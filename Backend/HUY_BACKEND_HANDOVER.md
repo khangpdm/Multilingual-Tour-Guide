@@ -114,9 +114,9 @@ were not tested; the supported deployment remains one local worker.
   session rows and test accounts; confirm login rate limits and cookie settings.
 - [x] H4 local integration: mutate a fixture, inspect persisted audit rows and paginated/filter
   responses, compare summary counts to MySQL, and confirm no credentials appear.
-- [ ] Upload handover: Nhat moves MP3 upload/validation from media into audio,
-  preserving the URL/behavior; Huy registers the router and owns further fixes.
-  This change intentionally does not edit Nhat's media, POI or MySQL adapter files.
+- [x] Upload handover: MP3 validation and persistence now live in the audio
+  module. The existing URL and asset directory remain compatible with older POI
+  content. Image and generic asset persistence remain owned by media.
 - [x] H2 upload local integration: valid MP3, empty/fake/oversized file, invalid
   POI/locale and missing permission. URL/source/checksum persisted correctly and
   downloaded MP3 bytes matched the uploaded bytes. Human listening is separate.

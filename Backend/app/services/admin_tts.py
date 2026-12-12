@@ -19,13 +19,25 @@ def synthesize_edge_mp3(text, locale, limit):
         voice = EDGE_VOICES.get(locale)
         if not voice:
             raise ValueError("No Edge TTS voice is configured for this language.")
-        audio = bytearray()
-        async with asyncio.timeout(60):
-            async for chunk in edge_tts.Communicate(text, voice).stream():
-                if chunk["type"] == "audio":
-                    audio.extend(chunk["data"])
-                    if len(audio) > limit:
-                        raise ValueError("Generated MP3 exceeds the audio size limit.")
-        return bytes(audio)
+        last_error = None
+        for attempt in range(3):
+            audio = bytearray()
+            try:
+                async with asyncio.timeout(60):
+                    async for chunk in edge_tts.Communicate(text, voice).stream():
+                        if chunk["type"] == "audio":
+                            audio.extend(chunk["data"])
+                            if len(audio) > limit:
+                                raise ValueError("Generated MP3 exceeds the audio size limit.")
+                if audio:
+                    return bytes(audio)
+                last_error = RuntimeError("Edge TTS returned no audio.")
+            except ValueError:
+                raise
+            except Exception as error:
+                last_error = error
+            if attempt < 2:
+                await asyncio.sleep(1.5 * (attempt + 1))
+        raise RuntimeError(f"Edge TTS did not return audio after 3 attempts: {last_error}")
 
     return asyncio.run(collect_audio())

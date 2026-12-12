@@ -4,11 +4,12 @@ import { assetUrl } from '../../admin/api'
 import { emptyContent, stamp, useAdmin } from '../../admin/store'
 import type { Content, Poi } from '../../admin/types'
 import { Field, Notice, Status } from '../../shared/ui'
+import { VietnamAddressFields } from './VietnamAddressFields'
 
 export function ContentFields({ value, onChange }: { value: Content; onChange: (value: Content) => void }) {
   return <>
     <Field label="Tên địa điểm"><input required maxLength={200} value={value.name} onChange={event => onChange({ ...value, name: event.target.value })} /></Field>
-    <Field label="Địa chỉ"><input maxLength={500} value={value.address || ''} onChange={event => onChange({ ...value, address: event.target.value })} /></Field>
+    <VietnamAddressFields value={value.address || null} onChange={address => onChange({ ...value, address })} />
     <Field label="Mô tả ngắn trên thẻ địa điểm"><textarea rows={3} maxLength={5000} value={value.description || ''} onChange={event => onChange({ ...value, description: event.target.value })} /></Field>
     <Field label="Bài giới thiệu trên trang chi tiết"><textarea rows={7} maxLength={20000} value={value.introduction || ''} onChange={event => onChange({ ...value, introduction: event.target.value })} /></Field>
     <Field label="Kịch bản thuyết minh"><textarea required rows={7} maxLength={5000} value={value.text} onChange={event => onChange({ ...value, text: event.target.value })} /></Field>
@@ -22,8 +23,6 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
   const [baseVersion, setBaseVersion] = useState(poi.content_version)
   const [dirty, setDirty] = useState(false)
 
-  const [locales, setLocales] = useState<string[]>(['en'])
-  const [replace, setReplace] = useState(false)
   const [unavailableAudio, setUnavailableAudio] = useState<string | null>(null)
   const current = poi.content[locale]
   useEffect(() => { if (!dirty) { setDraft(current || emptyContent()); setBaseVersion(poi.content_version) } }, [current, dirty, poi.content_version])
@@ -57,8 +56,9 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
   async function regenerate() {
     try {
       if (dirty) throw new Error('Lưu nội dung trước khi tạo audio.')
-      if (replace && !window.confirm('Cho phép thay thế MP3 đã tải lên bằng audio TTS?')) return
-      const result = await mutate<{ tasks_created: string[]; skipped: { locale: string; reason: string }[] }>({ permission: 'audio.trigger_regenerate', path: `/admin/pois/${poi.poi_id}/audio/regenerate`, body: { locales, replace_uploaded_audio: replace }, action: 'audio.regenerate', target: poi.poi_id, demo: state => state })
+      const replace = current?.audio_source === 'UPLOADED'
+      if (replace && !window.confirm(`Audio ${locale.toUpperCase()} hiện là file đã tải lên. Bạn có muốn thay bằng audio tạo tự động không?`)) return
+      const result = await mutate<{ tasks_created: string[]; skipped: { locale: string; reason: string }[] }>({ permission: 'audio.trigger_regenerate', path: `/admin/pois/${poi.poi_id}/audio/regenerate`, body: { locales: [locale], replace_uploaded_audio: replace }, action: 'audio.regenerate', target: poi.poi_id, demo: state => state })
       toast.success(`Đã xếp hàng ${result?.tasks_created.length || 0} tác vụ. ${result?.skipped.map(item => `${item.locale}: ${item.reason}`).join('; ') || ''}`)
     } catch (error) { toast.error((error as Error).message) }
   }
@@ -76,9 +76,8 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
     </section>
     {can('audio.trigger_regenerate') && poi.status !== 'archived' && <section className="regenerate-panel"><h3>Tạo lại bằng TTS</h3>
       {!capabilities.tts && <Notice>Chưa cấu hình dịch vụ TTS. Bạn vẫn có thể tải MP3; cấu hình TTS_ENDPOINT ở backend để bật tạo audio. Bản dịch được biên tập thủ công.</Notice>}
-      <div className="admin-actions">{data.languages.filter(language => language.is_active).map(language => <label className="admin-check" key={language.code}><input type="checkbox" checked={locales.includes(language.code)} onChange={event => setLocales(event.target.checked ? [...locales, language.code] : locales.filter(value => value !== language.code))} />{language.native_name}</label>)}</div>
-      <label className="admin-check"><input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} />Cho phép thay audio đã tải lên</label>
-      <button className="secondary-button" disabled={busy || dirty || !locales.length || !capabilities.tts || mode !== 'live'} onClick={() => void regenerate()}>Xếp hàng tạo audio</button>
+      <p className="audio-action-hint">Tạo audio cho ngôn ngữ đang chọn: <strong>{data.languages.find(language => language.code === locale)?.native_name || locale.toUpperCase()}</strong>.</p>
+      <button className="secondary-button" disabled={busy || dirty || !capabilities.tts || mode !== 'live'} onClick={() => void regenerate()}>Tạo lại audio {locale.toUpperCase()}</button>
       {data.tasks.filter(task => task.poi_id === poi.poi_id).slice(0, 8).map(task => <p key={task.task_id}>{task.language_code} · <Status value={task.status} /> · {task.progress}% {task.error && <small className="admin-error">{task.error}</small>}</p>)}
     </section>}
   </div>

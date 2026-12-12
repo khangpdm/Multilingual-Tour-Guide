@@ -1,10 +1,10 @@
 import hashlib
 import json
 import re
-import tempfile
 import zipfile
 import zlib
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -20,6 +20,7 @@ from app.modules.audio.queue import enqueue
 from app.modules.offline.distribution import extract_map, map_source, upload_release
 from app.modules.pois.readiness import readiness
 from app.modules.pois.routes import poi_public
+from app.modules.tours.publication import published_tours
 from app.schemas.base import Input
 
 router = APIRouter()
@@ -255,7 +256,15 @@ def snapshot(zone_id, locales):
         localized = {}
         for locale in locales:
             content = poi["content"].get(locale, {})
-            if not content.get("audio_url"):
+            missing_audio = not content.get("audio_url")
+            if not missing_audio and locale != "en":
+                try:
+                    asset_path(content["audio_url"])
+                except HTTPException as error:
+                    if not isinstance(error.detail, dict) or error.detail.get("code") != "MISSING_ASSET":
+                        raise
+                    missing_audio = True
+            if missing_audio:
                 content = {**default, **content, "audio_url": default["audio_url"], "audio_sha256": default["audio_sha256"], "audio_source": default.get("audio_source"), "audio_fallback_locale": "en"}
             localized[locale] = content
         poi["content"] = localized
@@ -275,6 +284,9 @@ def snapshot(zone_id, locales):
         assets[cover] = hashlib.sha256(asset_path(cover).read_bytes()).hexdigest()
     basemap = map_source()
     result = {"schema_version": 1, "zone": public(zone), "locales": sorted(locales), "pois": sorted(pois, key=lambda poi: poi["poi_id"]), "assets": assets}
+    tours = published_tours({poi["poi_id"]: zone_id for poi in pois})
+    if tours:
+        result["tours"] = tours
     if basemap:
         result["map_source_version"] = basemap[1]
     encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -320,15 +332,21 @@ def build_release(release_id, data, publisher=None):
             images.append(zone["cover_image"])
             base["zone"] = {**zone, "cover_image": "assets/" + Path(zone["cover_image"]).name}
         common_path = PACK_ROOT / f"{release_id}-common.zip"
-        manifest = {**base, "pois": common}
+        manifest = {**base, "pois": common, "tours": data.get("tours", [])}
         if data.get("map_source_version"):
             source = map_source()
             if not source or source[1] != data["map_source_version"]:
                 fail(409, "OFFLINE_MAP_CHANGED", "Nguồn PMTiles đã thay đổi. Hãy build phiên bản mới.")
-            with tempfile.TemporaryDirectory(dir=PACK_ROOT, prefix="map-") as temporary:
-                basemap = Path(temporary) / "zone.pmtiles"
+            temporary = PACK_ROOT / f"map-{uuid4().hex}"
+            temporary.mkdir()
+            basemap = temporary / "zone.pmtiles"
+            try:
                 extract_map(zone, source[0], basemap)
                 checksum, size = zip_bundle(common_path, manifest, images, data["assets"], basemap)
+            finally:
+                basemap.unlink(missing_ok=True)
+                basemap.with_suffix(".geojson").unlink(missing_ok=True)
+                temporary.rmdir()
         else:
             checksum, size = zip_bundle(common_path, manifest, images, data["assets"])
         for locale in data["locales"]:
