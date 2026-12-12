@@ -76,14 +76,15 @@ export function Zones() {
             <th scope="col">Trạng thái</th>
             {showPacks && <th scope="col">Gói offline</th>}
             <th scope="col">Zoom</th>
-            <th scope="col">Thao tác</th>
           </tr></thead>
           <tbody>{pagination.rows.map(zone => {
             const pack = packsByZone.get(zone.zone_id)
             const totalSize = pack?.common_size_bytes == null || pack.languages.some(part => part.size_bytes == null)
               ? null : pack.languages.reduce((sum, part) => sum + (part.size_bytes ?? 0), pack.common_size_bytes)
             return (
-              <tr key={zone.zone_id}>
+              <tr key={zone.zone_id} className="zone-row-clickable" role="link" tabIndex={0} aria-label={`Mở chi tiết khu vực ${zone.name}`} onClick={() => navigate(`/zones/${zone.zone_id}/edit`)} onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); navigate(`/zones/${zone.zone_id}/edit`) }
+              }}>
                 <th scope="row">{zone.name}</th>
                 <td>{zone.poi_count ?? activePoiCounts.get(zone.zone_id) ?? 0}</td>
                 <td><Status value={zone.is_active ? 'active' : 'inactive'} /></td>
@@ -94,7 +95,6 @@ export function Zones() {
                   </>
                 ) : <small>{packError ? 'Chưa khả dụng' : packs ? 'Chưa có gói' : 'Đang tải…'}</small>}</td>}
                 <td>{zone.map_region.min_zoom}–{zone.map_region.max_zoom}</td>
-                <td><button type="button" className="secondary-button" aria-haspopup="dialog" aria-label={`Chi tiết ${zone.name}`} onClick={() => navigate(`/zones/${zone.zone_id}/edit`)}>Chi tiết</button></td>
               </tr>
             )
           })}</tbody>
