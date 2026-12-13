@@ -531,6 +531,9 @@ CREATE TABLE offline_pack_releases (
     common_file_url VARCHAR(500),
     common_sha256 CHAR(64),
     common_size_bytes BIGINT UNSIGNED,
+    source_hash CHAR(64),
+    error TEXT,
+    poi_count INT NOT NULL DEFAULT 0,
 
     status VARCHAR(20) NOT NULL DEFAULT 'building',
     -- building: dang tao; ready: build xong, chua publish;
@@ -605,6 +608,8 @@ CREATE TABLE offline_pack_languages (
     file_url VARCHAR(500),
     sha256 CHAR(64),
     size_bytes BIGINT UNSIGNED,
+    source_hash CHAR(64),
+    error TEXT,
 
     status VARCHAR(20) NOT NULL DEFAULT 'building',
     -- building, ready, failed

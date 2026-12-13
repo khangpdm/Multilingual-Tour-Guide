@@ -21,7 +21,7 @@ const navigation: { label: string; href: string; icon: typeof MapPin; permission
   { label: 'Khu vực', href: '/zones', icon: MapPin, permissions: ['poi.view'] },
   { label: 'Ngôn ngữ', href: '/languages', icon: Globe, permissions: ['poi.view'] },
   { label: 'Tác vụ audio', href: '/audio-tasks', icon: FileAudio, permissions: ['audio.view_tasks'] },
-  { label: 'Gói offline', href: '/offline-packs', icon: FileAudio, permissions: ['offline.view'] },
+  { label: 'Gói offline', href: '/offline-packs', icon: FileAudio, permissions: ['offline_pack.manage'] },
   { label: 'Phân tích & heatmap', href: '/analytics', icon: BarChart3, permissions: ['analytics.view_overview', 'analytics.view_poi_reports', 'analytics.view_user_reports', 'heatmap.view_live', 'heatmap.view_trend'] },
   { label: 'Tài khoản', href: '/accounts', icon: Users, permissions: ['user.view'] },
   { label: 'Vai trò & quyền', href: '/roles', icon: ShieldCheck, permissions: ['role.view'] },

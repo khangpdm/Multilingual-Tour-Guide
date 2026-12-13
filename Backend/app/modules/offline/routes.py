@@ -1,11 +1,12 @@
 import hashlib
 import json
+import os
 import re
 import zipfile
 import zlib
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import Field
 
@@ -15,7 +16,6 @@ from app.core.state import mutation_lock
 from app.core.utils import audit, fail, get_record, identifier, public
 from app.db.connection import database
 from app.modules.media.storage import asset_path
-from app.modules.pois.readiness import readiness
 from app.modules.pois.routes import poi_public
 from app.schemas.base import Input
 
@@ -24,9 +24,9 @@ PACK_ROOT = MEDIA_ROOT / "packs"
 PACK_LIMIT = 250 * 1024 * 1024
 
 
-class BuildPack(Input):
+class ReleaseCreate(Input):
     zone_id: str = Field(min_length=1, max_length=100)
-    locales: list[str] = Field(min_length=1, max_length=30)
+    version: int = Field(ge=1)
 
 
 def query(statement, parameters=(), one=False):
@@ -41,12 +41,21 @@ def release_record(release_id):
         fail(404, "NOT_FOUND", "Offline release not found.")
     release["languages"] = query("SELECT * FROM offline_pack_languages WHERE release_id=%s ORDER BY language_code", (release_id,))
     release["outdated"] = False
-    if release["status"] in {"ready", "published"}:
+    if release["status"] in {"ready", "published"} and release["common_sha256"]:
         try:
-            _, checksum = snapshot(release["zone_id"], [item["language_code"] for item in release["languages"]])
+            _, checksum = snapshot_common(release["zone_id"])
             release["outdated"] = checksum != release["source_hash"]
         except HTTPException:
             release["outdated"] = True
+    for language in release["languages"]:
+        language["outdated"] = False
+        if release["status"] in {"ready", "published"} and language["status"] == "ready" and language.get("source_hash"):
+            try:
+                _, checksum = snapshot_language(release["zone_id"], language["language_code"])
+                language["outdated"] = checksum != language["source_hash"]
+            except HTTPException:
+                language["outdated"] = True
+            release["outdated"] = release["outdated"] or language["outdated"]
     return release
 
 
@@ -86,9 +95,12 @@ def mobile_artifact(zone_id, version, part):
 
 
 @router.get("/offline-packs/zones")
-def mobile_zones():
+def mobile_zones(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=600"
     rows = query(
-        "SELECT r.id, r.zone_id, z.name, r.version, r.common_sha256, r.common_size_bytes, "
+        "SELECT r.id, r.zone_id, z.name, r.version, "
+        "(SELECT COUNT(*) FROM poi p WHERE p.zone_id=r.zone_id AND p.status='active' AND p.is_archived=FALSE) AS poi_count, "
+        "r.common_sha256, r.common_size_bytes, "
         "z.min_lng, z.min_lat, z.max_lng, z.max_lat, z.min_zoom, z.max_zoom "
         "FROM offline_pack_releases r JOIN zone z ON z.id=r.zone_id "
         "WHERE r.status='published' AND z.is_active=TRUE "
@@ -114,6 +126,9 @@ def mobile_zones():
                 "name": row["name"],
                 "release_id": row["id"],
                 "version": row["version"],
+                "poi_count": row.get("poi_count", 0),
+                "available_languages": [item["language_code"] for item in ready_shards if artifact_is_valid(row["id"], item["language_code"], item["sha256"], item["size_bytes"])],
+                "estimated_size_bytes": int(row["common_size_bytes"] or 0) + sum(item["size_bytes"] or 0 for item in ready_shards if item["language_code"] == "vi" and artifact_is_valid(row["id"], item["language_code"], item["sha256"], item["size_bytes"])),
                 "map_region": {
                     "bbox": [
                         float(row["min_lng"]),
@@ -224,50 +239,76 @@ def mobile_download(zone_id: str, version: int, part: str):
     )
 
 
-def snapshot(zone_id, locales):
-    locales = sorted(set(["en", *locales]))
+def active_zone_pois(zone_id):
     zone = get_record("zones", zone_id)
     if not zone.get("is_active"):
         fail(422, "INACTIVE_ZONE", "Select an active zone.")
-    for locale in locales:
-        if not database.fetch_one("languages", {"_id": locale, "is_active": True}):
-            fail(422, "INACTIVE_LANGUAGE", f"Language {locale} is not active.")
     pois = []
-    assets = {}
     for record in database.fetch_all("pois", {"zone_id": zone_id}):
         if record.get("status") not in {"active", "published"} or record.get("is_archived"):
             continue
-        checks = readiness(record)
-        if not checks["ready"]:
-            name = record.get("content", {}).get("vi", {}).get("name", record["poi_id"])
-            fail(422, "INCOMPLETE_CONTENT", name + ": " + "; ".join(issue["message"] for issue in checks["issues"]))
         poi = poi_public(record)
-        poi.pop("readiness", None)
-        poi.pop("content_status", None)
-        poi.pop("tasks", None)
-        poi.pop("default_audio_missing", None)
-        default = poi["content"]["en"]
-        localized = {}
-        for locale in locales:
-            content = poi["content"].get(locale, {})
-            if not content.get("audio_url"):
-                content = {**default, **content, "audio_url": default["audio_url"], "audio_sha256": default["audio_sha256"], "audio_source": default.get("audio_source"), "audio_fallback_locale": "en"}
-            localized[locale] = content
-        poi["content"] = localized
-        for image in poi["images"]:
-            assets[image] = hashlib.sha256(asset_path(image).read_bytes()).hexdigest()
-        for content in poi["content"].values():
-            path = asset_path(content["audio_url"])
-            checksum = hashlib.sha256(path.read_bytes()).hexdigest()
-            if checksum != content["audio_sha256"]:
-                fail(422, "ASSET_CHANGED", "Audio checksum does not match. Upload it again.")
-            assets[content["audio_url"]] = checksum
         pois.append(poi)
     if not pois:
         fail(422, "EMPTY_ZONE", "This zone has no published POIs.")
-    result = {"schema_version": 1, "zone": public(zone), "locales": sorted(locales), "pois": sorted(pois, key=lambda poi: poi["poi_id"]), "assets": assets}
-    encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return result, hashlib.sha256(encoded).hexdigest()
+    return zone, sorted(pois, key=lambda poi: poi["poi_id"])
+
+
+def source_digest(value):
+    encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def snapshot_common(zone_id):
+    zone, full_pois = active_zone_pois(zone_id)
+    assets = {}
+    common = []
+    common_fields = ("poi_id", "zone_id", "category", "location", "geofence_radius_m", "priority", "qr_code", "status", "images", "cover_image")
+    for poi in full_pois:
+        images = poi.get("images") or []
+        if not images or not poi.get("cover_image") or poi["cover_image"] not in images:
+            fail(422, "INCOMPLETE_COMMON_PACK", f"{poi['poi_id']}: add images and choose a cover image before building the common pack.")
+        for image in images:
+            path = asset_path(image)
+            if not path.is_file():
+                fail(422, "ASSET_MISSING", "A common image is missing from storage.")
+            assets[image] = hashlib.sha256(path.read_bytes()).hexdigest()
+        common.append({**{key: poi.get(key) for key in common_fields}, "images": ["assets/" + Path(image).name for image in images], "cover_image": "assets/" + Path(poi["cover_image"]).name})
+    region = {key: zone.get(key) for key in ("name", "map_region", "min_lng", "min_lat", "max_lng", "max_lat", "min_zoom", "max_zoom", "boundary")}
+    fingerprint = source_digest({"zone": region, "pois": common, "assets": assets})
+    return {"zone": zone, "pois": full_pois, "common": common, "assets": assets, "source_hash": fingerprint}
+
+
+def snapshot_language(zone_id, locale):
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[A-Z]{2})?", locale) or not database.fetch_one("languages", {"_id": locale, "is_active": True}):
+        fail(422, "INVALID_LANGUAGE", "Choose an active language.")
+    zone, pois = active_zone_pois(zone_id)
+    assets = {}
+    audio_urls = []
+    content_rows = []
+    for poi in pois:
+        localized = poi.get("content", {}).get(locale) or {}
+        if not localized.get("name") or not localized.get("text"):
+            fail(422, "INCOMPLETE_LANGUAGE_CONTENT", f"{poi['poi_id']}: {locale} name and narration text are required before building this shard.")
+        audio_locale = locale
+        audio = localized.get("audio_url")
+        if not audio:
+            audio_locale = "en"
+            audio = (poi.get("content", {}).get("en") or {}).get("audio_url")
+        if not audio:
+            fail(422, "AUDIO_MISSING", f"{poi['poi_id']}: no audio is available for {locale} or English fallback.")
+        path = asset_path(audio)
+        if not path.is_file():
+            fail(422, "AUDIO_MISSING", f"{poi['poi_id']}: the selected audio file is missing from storage.")
+        checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+        expected = (poi.get("content", {}).get(audio_locale) or {}).get("audio_sha256")
+        if expected and checksum != expected:
+            fail(422, "ASSET_CHANGED", "Audio checksum does not match. Upload it again.")
+        assets[audio] = checksum
+        audio_urls.append(audio)
+        content_rows.append({"poi_id": poi["poi_id"], "name": localized.get("name"), "address": localized.get("address"), "description": localized.get("description"), "introduction": localized.get("introduction"), "text": localized.get("text"), "audio_url": "assets/" + Path(audio).name, "audio_sha256": checksum, "audio_source": (poi.get("content", {}).get(audio_locale) or {}).get("audio_source"), "audio_fallback_locale": audio_locale if audio_locale != locale else None})
+    fingerprint = source_digest({"zone_id": zone_id, "language": locale, "content": content_rows, "assets": assets})
+    return {"zone": zone, "content": content_rows, "assets": assets, "audio_urls": audio_urls, "source_hash": fingerprint, "poi_count": len(pois)}
 
 
 def zip_bundle(path, manifest, urls, expected_assets):
@@ -289,27 +330,52 @@ def zip_bundle(path, manifest, urls, expected_assets):
     return hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size
 
 
-def build_release(release_id, data):
+def build_common(release_id, user):
     try:
+        release = query("SELECT * FROM offline_pack_releases WHERE id=%s", (release_id,), one=True)
+        if not release:
+            return
+        data = snapshot_common(release["zone_id"])
         PACK_ROOT.mkdir(parents=True, exist_ok=True)
-        release = release_record(release_id)
-        base = {"schema_version": 1, "release_id": release_id, "version": release["version"], "source_hash": release["source_hash"], "zone": data["zone"]}
-        common = []
-        images = []
-        for poi in data["pois"]:
-            common.append({**{key: value for key, value in poi.items() if key != "content"}, "images": ["assets/" + Path(image).name for image in poi["images"]], "cover_image": "assets/" + Path(poi["cover_image"]).name})
-            images.extend(poi["images"])
-        checksum, size = zip_bundle(PACK_ROOT / f"{release_id}-common.zip", {**base, "pois": common}, images, data["assets"])
-        for locale in data["locales"]:
-            audio = [poi["content"][locale]["audio_url"] for poi in data["pois"]]
-            content = [{"poi_id": poi["poi_id"], **poi["content"][locale], "audio_url": "assets/" + Path(poi["content"][locale]["audio_url"]).name} for poi in data["pois"]]
-            locale_hash, locale_size = zip_bundle(PACK_ROOT / f"{release_id}-{locale}.zip", {**base, "language": locale, "content": content}, audio, data["assets"])
-            query("UPDATE offline_pack_languages SET status='ready',file_url=%s,sha256=%s,size_bytes=%s,built_at=UTC_TIMESTAMP(3) WHERE release_id=%s AND language_code=%s", (f"/admin/offline-packs/{release_id}/files/{locale}", locale_hash, locale_size, release_id, locale))
-        query("UPDATE offline_pack_releases SET status='ready',common_file_url=%s,common_sha256=%s,common_size_bytes=%s,built_at=UTC_TIMESTAMP(3),error=NULL WHERE id=%s", (f"/admin/offline-packs/{release_id}/files/common", checksum, size, release_id))
+        final = PACK_ROOT / f"{release_id}-common.zip"
+        temporary = PACK_ROOT / f".{release_id}-common-{identifier('tmp')}.zip"
+        base = {"schema_version": 1, "release_id": release_id, "version": release["version"], "source_hash": data["source_hash"], "zone": public(data["zone"])}
+        checksum, size = zip_bundle(temporary, {**base, "pois": data["common"]}, [image for poi in data["pois"] for image in poi["images"]], data["assets"])
+        os.replace(temporary, final)
+        with database.transaction():
+            query("UPDATE offline_pack_releases SET status='ready',common_file_url=%s,common_sha256=%s,common_size_bytes=%s,source_hash=%s,poi_count=%s,built_at=UTC_TIMESTAMP(3),error=NULL WHERE id=%s", (f"/admin/offline-packs/{release_id}/files/common", checksum, size, data["source_hash"], len(data["common"]), release_id))
+            audit(user, "offline_pack.release.build_common", release_id, None, {"sha256": checksum, "size_bytes": size, "poi_count": len(data["common"])})
     except Exception as error:
-        message = str(error.detail.get("message", "Invalid resources")) if isinstance(error, HTTPException) and isinstance(error.detail, dict) else "Packaging failed. Check storage and resources, then create a new version."
+        message = str(error.detail.get("message", "Pack build failed.")) if isinstance(error, HTTPException) and isinstance(error.detail, dict) else "Pack build failed. Check storage and source assets, then retry."
         query("UPDATE offline_pack_releases SET status='failed',error=%s WHERE id=%s", (message[:1000], release_id))
-        query("UPDATE offline_pack_languages SET status='failed' WHERE release_id=%s AND status='building'", (release_id,))
+    finally:
+        for path in PACK_ROOT.glob(f".{release_id}-common-*.zip") if PACK_ROOT.exists() else []:
+            path.unlink(missing_ok=True)
+
+
+def build_language(release_id, locale, user):
+    try:
+        release = query("SELECT * FROM offline_pack_releases WHERE id=%s", (release_id,), one=True)
+        if not release:
+            return
+        data = snapshot_language(release["zone_id"], locale)
+        PACK_ROOT.mkdir(parents=True, exist_ok=True)
+        final = PACK_ROOT / f"{release_id}-{locale}.zip"
+        temporary = PACK_ROOT / f".{release_id}-{locale}-{identifier('tmp')}.zip"
+        base = {"schema_version": 1, "release_id": release_id, "version": release["version"], "source_hash": data["source_hash"], "zone": public(data["zone"])}
+        checksum, size = zip_bundle(temporary, {**base, "language": locale, "content": data["content"]}, data["audio_urls"], data["assets"])
+        os.replace(temporary, final)
+        with database.transaction():
+            query("UPDATE offline_pack_languages SET status='ready',file_url=%s,sha256=%s,size_bytes=%s,source_hash=%s,error=NULL,built_at=UTC_TIMESTAMP(3) WHERE release_id=%s AND language_code=%s", (f"/admin/offline-packs/{release_id}/files/{locale}", checksum, size, data["source_hash"], release_id, locale))
+            audit(user, "offline_pack.release.build_language", release_id, None, {"language_code": locale, "sha256": checksum, "size_bytes": size})
+    except Exception as error:
+        message = str(error.detail.get("message", "Shard build failed.")) if isinstance(error, HTTPException) and isinstance(error.detail, dict) else "Shard build failed. Check storage and source assets, then retry."
+        query("UPDATE offline_pack_languages SET status='failed',error=%s WHERE release_id=%s AND language_code=%s", (message[:1000], release_id, locale))
+    finally:
+        for path in PACK_ROOT.glob(f".{release_id}-{locale}-*.zip") if PACK_ROOT.exists() else []:
+            path.unlink(missing_ok=True)
+
+
 
 
 @router.get("/admin/offline-packs")
@@ -318,22 +384,95 @@ def releases(page: int = Query(1, ge=1), page_size: int = Query(100, ge=1, le=10
     return {"items": [public(release_record(record["id"])) for record in records], "total": query("SELECT COUNT(*) AS total FROM offline_pack_releases", one=True)["total"]}
 
 
-@router.post("/admin/offline-packs", status_code=201)
-def create_release(body: BuildPack, background: BackgroundTasks, user=Depends(require("offline.manage"))):
+@router.get("/admin/offline-packs/releases")
+def list_zone_releases(zone_id: str = Query(min_length=1, max_length=100), user=Depends(require("offline_pack.manage"))):
+    get_record("zones", zone_id)
+    records = query("SELECT id FROM offline_pack_releases WHERE zone_id=%s ORDER BY version DESC", (zone_id,))
+    return {"releases": [public(release_record(record["id"])) for record in records]}
+
+
+@router.post("/admin/offline-packs/releases", status_code=201)
+def create_release(body: ReleaseCreate, user=Depends(require("offline_pack.manage"))):
     with mutation_lock, database.transaction():
-        locales = sorted(set(["en", *body.locales]))
-        data, checksum = snapshot(body.zone_id, locales)
+        zone = get_record("zones", body.zone_id)
+        if not zone.get("is_active"):
+            fail(422, "INACTIVE_ZONE", "Select an active zone.")
         release_id = identifier("release")
         with database.connection() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT id FROM zone WHERE id=%s FOR UPDATE", (body.zone_id,))
+            if not cursor.fetchone():
+                fail(404, "ZONE_NOT_FOUND", "Zone was not found.")
+            cursor.execute("SELECT id FROM offline_pack_releases WHERE zone_id=%s AND version=%s", (body.zone_id, body.version))
+            if cursor.fetchone():
+                fail(409, "VERSION_EXISTS", "This version already exists for the zone.")
+            cursor.execute("INSERT INTO offline_pack_releases (id,zone_id,version,status,created_by) VALUES (%s,%s,%s,'building',%s)", (release_id, body.zone_id, body.version, user["user_id"]))
+        audit(user, "offline_pack.release.create", release_id, None, {"zone_id": body.zone_id, "version": body.version})
+    return public(release_record(release_id))
+
+
+@router.post("/admin/offline-packs/releases/{release_id}/build-common")
+def build_common_endpoint(release_id: str, user=Depends(require("offline_pack.manage"))):
+    with mutation_lock, database.transaction():
+        release = release_record(release_id)
+        if release["status"] not in {"building", "failed"}:
+            fail(409, "INVALID_STATE", "Common Pack can only be built for a new or failed release.")
+        query("UPDATE offline_pack_releases SET status='building',error=NULL WHERE id=%s", (release_id,))
+    build_common(release_id, user)
+    built = release_record(release_id)
+    if built["status"] != "ready" or not artifact_is_valid(release_id, "common", built["common_sha256"], built["common_size_bytes"]):
+        fail(500, "PACK_BUILD_FAILED", built.get("error") or "Common Pack build failed.")
+    return {"release": public(built), "common_pack": {"url": built["common_file_url"], "sha256": built["common_sha256"], "size_bytes": built["common_size_bytes"], "built_at": public({"built_at": built["built_at"]})["built_at"]}}
+
+
+@router.post("/admin/offline-packs/releases/{release_id}/languages/{language_code}/build")
+def build_language_endpoint(release_id: str, language_code: str, user=Depends(require("offline_pack.manage"))):
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[A-Z]{2})?", language_code) or not database.fetch_one("languages", {"_id": language_code, "is_active": True}):
+        fail(422, "INVALID_LANGUAGE", "Choose an active language.")
+    with mutation_lock, database.transaction():
+        release = release_record(release_id)
+        if release["status"] not in {"ready", "published"}:
+            fail(409, "INVALID_STATE", "Build the Common Pack before language shards.")
+        if not artifact_is_valid(release_id, "common", release["common_sha256"], release["common_size_bytes"]):
+            fail(409, "RELEASE_NOT_READY", "A valid Common Pack is required before building language shards.")
+        with database.connection() as connection, connection.cursor() as cursor:
+            cursor.execute("INSERT INTO offline_pack_languages (id,release_id,language_code,status) VALUES (%s,%s,%s,'building') ON DUPLICATE KEY UPDATE status='building',error=NULL", (identifier("language"), release_id, language_code))
+    build_language(release_id, language_code, user)
+    built = release_record(release_id)
+    shard = next((item for item in built["languages"] if item["language_code"] == language_code), None)
+    if not shard or shard["status"] != "ready" or not artifact_is_valid(release_id, language_code, shard["sha256"], shard["size_bytes"]):
+        fail(500, "PACK_BUILD_FAILED", (shard or {}).get("error") or "Language Shard build failed.")
+    return {"release": public(built), "language_shard": public(shard)}
+
+
+@router.get("/admin/offline-packs/releases/{release_id}")
+def release_detail(release_id: str, user=Depends(require("offline_pack.manage"))):
+    return public(release_record(release_id))
+
+
+@router.post("/admin/offline-packs/releases/{release_id}/publish")
+def publish_release(release_id: str, user=Depends(require("offline_pack.manage"))):
+    with mutation_lock, database.transaction():
+        release = release_record(release_id)
+        if release["status"] == "published":
+            return public(release)
+        if release["status"] != "ready" or not artifact_is_valid(release_id, "common", release["common_sha256"], release["common_size_bytes"]):
+            fail(409, "RELEASE_NOT_READY", "Release needs a valid Common Pack and at least one ready Language Shard.")
+        shards = [item for item in release["languages"] if item["status"] == "ready" and artifact_is_valid(release_id, item["language_code"], item["sha256"], item["size_bytes"])]
+        if not shards:
+            fail(409, "RELEASE_NOT_READY", "Release needs a valid Common Pack and at least one ready Language Shard.")
+        _, common_hash = snapshot_common(release["zone_id"])
+        if common_hash != release["source_hash"]:
+            fail(409, "STALE_PACK", "Common source changed. Rebuild the Common Pack before publishing.")
+        for shard in shards:
+            _, shard_hash = snapshot_language(release["zone_id"], shard["language_code"])
+            if shard.get("source_hash") and shard_hash != shard["source_hash"]:
+                fail(409, "STALE_PACK", f"The {shard['language_code']} source changed. Rebuild that shard before publishing.")
+        with database.connection() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM zone WHERE id=%s FOR UPDATE", (release["zone_id"],))
             cursor.fetchone()
-            cursor.execute("SELECT COALESCE(MAX(version),0)+1 AS version FROM offline_pack_releases WHERE zone_id=%s", (body.zone_id,))
-            version = cursor.fetchone()["version"]
-            cursor.execute("INSERT INTO offline_pack_releases (id,zone_id,version,created_by,source_hash,poi_count) VALUES (%s,%s,%s,%s,%s,%s)", (release_id, body.zone_id, version, user["user_id"], checksum, len(data["pois"])))
-            for locale in locales:
-                cursor.execute("INSERT INTO offline_pack_languages (id,release_id,language_code) VALUES (%s,%s,%s)", (identifier("language"), release_id, locale))
-        audit(user, "offline.build", release_id, None, {"zone_id": body.zone_id, "version": version, "locales": locales})
-        background.add_task(build_release, release_id, data)
+            cursor.execute("UPDATE offline_pack_releases SET status='superseded' WHERE zone_id=%s AND status='published'", (release["zone_id"],))
+            cursor.execute("UPDATE offline_pack_releases SET status='published',published_by=%s,published_at=UTC_TIMESTAMP(3),error=NULL WHERE id=%s", (user["user_id"], release_id))
+        audit(user, "offline_pack.release.publish", release_id, None, {"version": release["version"]})
     return public(release_record(release_id))
 
 
@@ -359,25 +498,7 @@ def verify_bundle(release_id, part, checksum):
 
 @router.post("/admin/offline-packs/{release_id}/publish")
 def publish(release_id: str, user=Depends(require("offline.publish"))):
-    with mutation_lock, database.transaction():
-        release = release_record(release_id)
-        if release["status"] != "ready":
-            fail(409, "INVALID_STATE", "Only ready releases may be published.")
-        _, checksum = snapshot(release["zone_id"], [item["language_code"] for item in release["languages"]])
-        if checksum != release["source_hash"]:
-            fail(409, "STALE_PACK", "Source content changed. Build a new version before publishing.")
-        verify_bundle(release_id, "common", release["common_sha256"])
-        for item in release["languages"]:
-            if item["status"] != "ready":
-                fail(409, "NOT_READY", "A language pack is not ready.")
-            verify_bundle(release_id, item["language_code"], item["sha256"])
-        with database.connection() as connection, connection.cursor() as cursor:
-            cursor.execute("SELECT id FROM zone WHERE id=%s FOR UPDATE", (release["zone_id"],))
-            cursor.fetchone()
-            cursor.execute("UPDATE offline_pack_releases SET status='superseded' WHERE zone_id=%s AND status='published'", (release["zone_id"],))
-            cursor.execute("UPDATE offline_pack_releases SET status='published',published_by=%s,published_at=UTC_TIMESTAMP(3) WHERE id=%s", (user["user_id"], release_id))
-        audit(user, "offline.publish", release_id, None, {"version": release["version"]})
-    return public(release_record(release_id))
+    return publish_release(release_id, user)
 
 
 @router.post("/admin/offline-packs/{release_id}/withdraw")

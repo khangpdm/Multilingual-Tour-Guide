@@ -343,6 +343,8 @@ class MySQLDatabase:
             self._ensure_column(cur, "offline_pack_releases", "source_hash", "CHAR(64) NULL")
             self._ensure_column(cur, "offline_pack_releases", "error", "TEXT NULL")
             self._ensure_column(cur, "offline_pack_releases", "poi_count", "INT NOT NULL DEFAULT 0")
+            self._ensure_column(cur, "offline_pack_languages", "source_hash", "CHAR(64) NULL")
+            self._ensure_column(cur, "offline_pack_languages", "error", "TEXT NULL")
             cur.execute("SELECT id FROM roles WHERE id='local_admin'")
             new_local_role = not cur.fetchone()
             if new_local_role:
@@ -351,6 +353,7 @@ class MySQLDatabase:
                 cur.execute("INSERT IGNORE INTO permissions (id,domain) VALUES (%s,%s)", (permission, permission.split(".")[0]))
                 if permission not in MANAGEMENT_PERMISSIONS and (new_local_role or cur.rowcount == 1):
                     cur.execute("INSERT IGNORE INTO role_permissions (role_id,permission_id) VALUES ('local_admin',%s)", (permission,))
+            cur.execute("INSERT IGNORE INTO role_permissions (role_id,permission_id) SELECT role_id,'offline_pack.manage' FROM role_permissions WHERE permission_id='offline.manage'")
             cur.execute("SELECT level,is_system FROM roles WHERE id='super_admin'")
             existing_super = cur.fetchone()
             if existing_super and (existing_super["level"] != 3 or not existing_super["is_system"]):

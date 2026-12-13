@@ -3,9 +3,9 @@ import { View, Text, Pressable, StatusBar } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 
 import { useApp } from '@/store/AppContext';
-import { fetchPOIByQR, qrToken } from '@/services/poiService';
+import { fetchOfflinePOIs, fetchPOIByQR, qrToken } from '@/services/poiService';
 import { ApiError } from '@/services/httpClient';
-import { loadOfflinePOIs } from '@/services/offlineService';
+import { getOfflinePackMetadata } from '@/services/offlinePackService';
 import { IconFlash, IconClose } from '@/components/Icons';
 import { useTranslation } from 'react-i18next';
 
@@ -64,7 +64,13 @@ export default function QRScanScreen() {
         const notFound = error instanceof ApiError && error.status === 404;
         if (!notFound) {
           try {
-            poi = (await loadOfflinePOIs()).find((item) => item.qrCode === token);
+            const packs = await getOfflinePackMetadata();
+            const localPois = await Promise.all(
+              Object.values(packs)
+                .filter((pack) => pack.languages?.[language])
+                .map((pack) => fetchOfflinePOIs(pack.zone_id, language))
+            );
+            poi = localPois.flat().find((item) => item.qrCode === token);
           } catch {}
         }
         if (!poi) {
