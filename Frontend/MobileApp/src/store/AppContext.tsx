@@ -370,7 +370,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     statusSubscriptionRef.current = null;
     const player = audioPlayerRef.current;
     audioPlayerRef.current = null;
-    if (player) player.remove();
+    if (player) {
+      // Releasing an Expo AudioPlayer frees its native resources, but pausing
+      // first also guarantees that a replaced/stopped stream cannot keep playing.
+      try {
+        player.pause();
+      } catch {}
+      player.remove();
+    }
   };
 
   useEffect(
@@ -481,7 +488,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => false);
     };
 
-    const waitForTaskCompletion = async (taskId: string, maxAttempts = 15) => {
+    // The worker retries configured TTS providers, so generation can take
+    // longer than the old 30-second client polling window.
+    const waitForTaskCompletion = async (taskId: string, maxAttempts = 105) => {
       for (let attempt = 0; attempt < maxAttempts && current(); attempt += 1) {
         try {
           const task = await getAudioTaskStatus(taskId);
@@ -523,7 +532,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (await play(localAudioUri, targetLang)) return;
 
       const primaryAudioUrl = getAudioFileUrl(poiId, targetLang);
-      if (await play(selectedAudio || primaryAudioUrl, selectedLocale)) return;
+      // If Mobile reports no audio URL, ask the backend to generate it before
+      // making a doomed request to /audio/{poi}/{locale}.mp3.
+      if (selectedAudio && (await play(selectedAudio, selectedLocale))) return;
       if (!current()) return;
 
       try {
@@ -532,6 +543,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (response.status === 'ready') {
           const readyUrl = resolvedAudioUrl(response.audio_url) || primaryAudioUrl;
           if (await play(readyUrl, response.audio_fallback_locale || targetLang)) return;
+          if (readyUrl !== primaryAudioUrl && (await play(primaryAudioUrl, targetLang))) return;
         } else if (response.task_id && (await waitForTaskCompletion(response.task_id))) {
           if (!current()) return;
           if (await play(primaryAudioUrl, targetLang)) return;
@@ -543,13 +555,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (targetLang !== 'en') {
         if (await play(offlinePoi?.audioUrls?.en, offlinePoi?.audioLocales?.en || 'en')) return;
-        if (
-          await play(
-            poi?.audioUrls?.en || getAudioFileUrl(poiId, 'en'),
-            poi?.audioLocales?.en || 'en'
-          )
-        )
-          return;
+        const englishAudio = poi?.audioUrls?.en;
+        if (englishAudio && (await play(englishAudio, poi?.audioLocales?.en || 'en'))) return;
       }
 
       if (!current()) return;

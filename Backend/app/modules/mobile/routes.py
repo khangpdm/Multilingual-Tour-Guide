@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -59,12 +59,43 @@ def active_languages():
 
 def media_url(url, poi_id=None, locale=None):
     if url:
-        return url.replace('/admin/assets/', '/media/', 1) if url.startswith('/admin/assets/') else url
+        if url.startswith('/admin/assets/'):
+            try:
+                asset_path(url, missing_status=404)
+            except HTTPException:
+                # Older/generated audio is stored by POI and locale rather than
+                # as a flat managed asset. Prefer that file when the persisted
+                # managed-asset URL has gone stale.
+                if poi_id and locale:
+                    file_path = AUDIO_ROOT / poi_id / f'{locale}.mp3'
+                    if file_path.is_file() and file_path.stat().st_size > 0:
+                        return f'/audio/{poi_id}/{locale}.mp3'
+                return None
+            return url.replace('/admin/assets/', '/media/', 1)
+        return url
     if poi_id and locale:
         file_path = AUDIO_ROOT / poi_id / f'{locale}.mp3'
         if file_path.is_file() and file_path.stat().st_size > 0:
             return f'/audio/{poi_id}/{locale}.mp3'
     return None
+
+
+def playable_audio_url(url, poi_id, locale):
+    public_url = media_url(url, poi_id, locale)
+    if not public_url:
+        return None
+    if public_url.startswith('/audio/'):
+        try:
+            path = resolve_safe_path(AUDIO_ROOT, public_url.removeprefix('/audio/'))
+        except HTTPException:
+            return None
+        return public_url if path.is_file() and path.stat().st_size > 0 else None
+    if public_url.startswith('/media/'):
+        try:
+            asset_path('/admin/assets/' + public_url.removeprefix('/media/'), missing_status=404)
+        except HTTPException:
+            return None
+    return public_url
 
 
 def public_poi(record, locales=None):
@@ -292,11 +323,16 @@ def available_audio(body: AudioRequest, response: Response):
                     'Target language script is required to generate audio.'
                 )
 
-            # 5. Audio đã sẵn sàng thì không tạo task
-            if target_content['audio_url']:
+            # 5. Only return ready when the stored audio still resolves to a
+            # real file. Stale uploaded URLs must not block regeneration.
+            public_audio_url = playable_audio_url(
+                target_content['audio_url'], body.poi_id, body.target_locale
+            )
+            replace_missing_audio = bool(target_content['audio_url']) and not public_audio_url
+            if public_audio_url:
                 return {
                     'status': 'ready',
-                    'audio_url': target_content['audio_url'],
+                    'audio_url': public_audio_url,
                     'audio_sha256': target_content['audio_sha256'],
                 }
 
@@ -326,11 +362,13 @@ def available_audio(body: AudioRequest, response: Response):
                         SET options = JSON_SET(
                             COALESCE(options, JSON_OBJECT()),
                             '$.priority',
-                            1
+                            1,
+                            '$.replace_uploaded_audio',
+                            %s
                         )
                         WHERE id = %s
                         """,
-                        (task_id,)
+                        (replace_missing_audio, task_id)
                     )
 
             else:
@@ -368,7 +406,7 @@ def available_audio(body: AudioRequest, response: Response):
                             'text_hash': hashlib.sha256(target_content['text'].encode('utf-8')).hexdigest(),
                             'audio_sha256': target_content['audio_sha256'],
                             'retranslate': False,
-                            'replace_uploaded_audio': False,
+                            'replace_uploaded_audio': replace_missing_audio,
                             'priority': 1,
                         }),
                     )
