@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+﻿import { useEffect, useId, useState } from 'react'
 import { FileAudio, FileText, Globe, Layers, MapPin, QrCode, Smartphone } from 'lucide-react'
 import { api } from '../../admin/api'
 import { useAdmin } from '../../admin/store'
@@ -70,7 +70,7 @@ export function Statistics() {
   const monthAudio = data.tasks.filter(task => task.status === 'completed' && monthKey(task.finished_at) === thisMonth).length
   const cards = [
     { label: 'Tổng địa điểm', value: data.pois.length, note: `${newPois} địa điểm tạo trong tháng`, icon: MapPin, tone: 'peach', visible: viewPois },
-    { label: 'Thiết bị đang hoạt động', value: uniqueDevices, note: mode === 'demo' ? 'Không có dữ liệu thiết bị trong demo' : uniqueDevicesError ? 'Không thể tải số thiết bị' : 'Số thiết bị duy nhất đã ghi nhận', icon: Smartphone, tone: 'mint', visible: viewPois },
+    { label: 'Thiết bị đã ghi nhận', value: uniqueDevices, note: mode === 'demo' ? 'Không có dữ liệu thiết bị trong demo' : uniqueDevicesError ? 'Không thể tải số thiết bị' : 'Số thiết bị duy nhất đã ghi nhận', icon: Smartphone, tone: 'mint', visible: viewPois },
     { label: 'Khu vực hoạt động', value: data.zones.filter(zone => zone.is_active).length, note: `${data.zones.length} khu vực trong hệ thống`, icon: Layers, tone: 'lilac', visible: viewPois },
     { label: 'Ngôn ngữ đang bật', value: activeLanguages.length, note: `${data.languages.length} ngôn ngữ đã cấu hình`, icon: Globe, tone: 'sand', visible: viewPois },
     { label: 'Kịch bản thuyết minh', value: textCount, note: 'Trên ngôn ngữ đang bật', icon: FileText, tone: 'blue', visible: viewPois },
@@ -149,3 +149,4 @@ export function Statistics() {
     <p className="stat-footnote">Thống kê từ các bản ghi hiện có và quyền truy cập của bạn; tháng hiện tại chưa kết thúc. Bản ghi đã xóa không nằm trong biểu đồ.</p>
   </section>
 }
+

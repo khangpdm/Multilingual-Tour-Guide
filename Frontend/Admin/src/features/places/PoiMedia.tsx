@@ -13,11 +13,22 @@ export function PoiImages({ poi }: { poi: Poi }) {
   async function upload(file?: File) {
     if (!file) return
     try {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.')
       if (file.size > 5 * 1024 * 1024) throw new Error('Ảnh tối đa 5 MB.')
+      if (poi.images.length >= 10) throw new Error('POI đã đạt giới hạn 10 ảnh.')
       const body = new FormData(); body.set('file', file)
       await mutate({ permission: 'poi.edit', path: `/admin/pois/${poi.poi_id}/images`, body, action: 'poi.image_add', target: poi.poi_id, version: poi.content_version, demo: state => state })
       toast.success('Đã tải ảnh. Ảnh đầu tiên được chọn làm đại diện; có thể đổi bên dưới.')
     } catch (error) { toast.error((error as Error).message) }
+  }
+  function pasteImage(event: React.ClipboardEvent<HTMLDivElement>) {
+    if (!editable || busy || poi.images.length >= 10) return
+    const file = Array.from(event.clipboardData.items)
+      .find(item => item.kind === 'file' && item.type.startsWith('image/'))
+      ?.getAsFile()
+    if (!file) return
+    event.preventDefault()
+    void upload(file)
   }
   async function order(images: string[], cover_image: string | null) {
     try {
@@ -38,10 +49,13 @@ export function PoiImages({ poi }: { poi: Poi }) {
       toast.success('Đã gỡ ảnh khỏi địa điểm.')
     } catch (error) { toast.error((error as Error).message) }
   }
-  return <div className="admin-form">
+  return <div className="admin-form" onPaste={pasteImage}>
     
     <p>{poi.images.length}/10 ảnh · Ảnh đại diện xuất hiện trên thẻ địa điểm và bản xem trước.</p>
-    {editable && <Field label="Thêm ảnh JPG PNG WebP tối đa 5 MB"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || poi.images.length >= 10} onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} /></Field>}
+    {editable && <>
+      <Field label="Thêm ảnh JPG PNG WebP tối đa 5 MB"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || poi.images.length >= 10} onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} /></Field>
+      <Notice><strong>Có thể dán ảnh bằng Ctrl+V</strong> — sao chép ảnh rồi dán vào khu vực này.</Notice>
+    </>}
     <div className="admin-image-grid">{poi.images.map((image, index) => <figure key={image} className={image === poi.cover_image ? 'cover-selected' : ''}>
       {unavailableImages.includes(image)
         ? <Notice>Không tải được ảnh này. Bạn có thể gỡ ảnh và tải lại file gốc.</Notice>

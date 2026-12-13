@@ -43,7 +43,9 @@ export function Pois() {
           const cover = poi.cover_image || poi.images[0]
           const zoneName = data.zones.find(item => item.zone_id === poi.zone_id)?.name
           return (
-            <article key={poi.poi_id} className="poi-list-card">
+            <article key={poi.poi_id} className="poi-list-card poi-row-clickable" role="link" tabIndex={0} aria-label={`Mở chi tiết ${poiName(poi)}`} onClick={() => navigate(`/pois/${poi.poi_id}`)} onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); navigate(`/pois/${poi.poi_id}`) }
+            }}>
               <div className="poi-list-cover">
                 <MapPin size={28} aria-hidden="true" />
                 {cover && <img src={assetUrl(cover)} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}
@@ -61,7 +63,6 @@ export function Pois() {
                 {!poi.content.en?.audio_url && <small>Chưa có audio mặc định tiếng Anh</small>}
                 <div className="poi-list-footer">
                   <small>Cập nhật {dateLabel(poi.updated_at)}</small>
-                  <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={() => navigate(`/pois/${poi.poi_id}`)}>Chi tiết</button>
                 </div>
               </div>
             </article>

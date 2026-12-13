@@ -44,7 +44,13 @@ export function CrudDialog({ title, children, onClose, size = 'default' }: { tit
       previous?.focus()
     }
   }, [])
-  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => { event.preventDefault(); onClose() }} aria-label={title}><div className="crud-dialog-head"><h2>{title}</h2><button type="button" className="dialog-close-button" aria-label="Đóng biểu mẫu" onClick={onClose}><X size={18} strokeWidth={1.8} /></button></div><div className="crud-dialog-body">{children}</div></dialog>
+  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => {
+    // File inputs also emit a bubbling `cancel` event when their picker is dismissed.
+    // Only treat a cancel targeted at the dialog itself (e.g. Escape) as a close request.
+    if (event.target !== event.currentTarget) return
+    event.preventDefault()
+    onClose()
+  }} aria-label={title}><div className="crud-dialog-head"><h2>{title}</h2><button type="button" className="dialog-close-button" aria-label="Đóng biểu mẫu" onClick={onClose}><X size={18} strokeWidth={1.8} /></button></div><div className="crud-dialog-body">{children}</div></dialog>
 }
 export function DemoNotice() { const { error, busy } = useAdmin(); return <>{busy && <Notice>Đang đồng bộ dữ liệu…</Notice>}{error && <p className="admin-error" role="alert">{error}</p>}</> }
 export function usePagination<T>(items: T[]) {

@@ -1,6 +1,8 @@
 .app-shell { background: var(--background); }
 .sidebar { width: 230px; flex: 0 0 230px; background: var(--card); border-right: 1px solid var(--border); color: var(--foreground); padding: 18px 12px 14px; }
 .sidebar-brand { color: var(--foreground); gap: 10px; padding: 0 8px 16px; margin-bottom: 18px; border-bottom: 1px solid var(--border); font-size: 18px; }
+.sidebar-home-link { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sidebar-home-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 4px; }
 .sidebar-brand small { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 9px; letter-spacing: .08em; }
 .brand-mark { border-radius: var(--radius-control); width: 36px; height: 36px; padding: 2px; }
 .workspace-switcher { display: none; }
