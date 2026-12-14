@@ -82,6 +82,12 @@
       }
     },
     "gpsNote": "应用无法超越设备硬件能力提升 GPS 精度。",
+    "gpsPermission": "位置访问权限",
+    "gpsPermissionGranted": "已允许访问位置。应用运行期间将自动进行 GPS 定位。",
+    "gpsPermissionRequired": "使用 GPS 自动功能需要允许访问位置信息。",
+    "gpsPermissionDenied": "位置访问权限已被拒绝。您可以在设备设置中重新启用。",
+    "grantGpsPermission": "允许访问位置",
+    "locationServicesDisabled": "此设备的位置服务已关闭。",
     "wifiOnly": "仅通过 Wi-Fi 下载",
     "saveMobileData": "节省移动数据",
     "downloadedStorage": "已下载容量",
@@ -89,7 +95,12 @@
     "voiceCompatibility": "兼容语音：",
     "readingSpeed": "语速",
     "listenTest": "试听语音",
-    "vietnamese": "越南语"
+    "vietnamese": "越南语",
+    "theme": "外观",
+    "themeDescription": "选择应用外观",
+    "themeSystem": "跟随系统",
+    "themeLight": "浅色",
+    "themeDark": "深色"
   },
   "qr": {
     "checkingPermission": "正在检查相机权限...",
@@ -141,6 +152,7 @@
     "distanceFromYou": "距您 {{distance}}",
     "openMap": "打开地图",
     "audioNarration": "语音讲解",
+    "stopNarration": "停止讲解",
     "narrationProgress": "讲解进度",
     "speed": "{{rate}} 倍速",
     "pauseNarration": "暂停讲解",

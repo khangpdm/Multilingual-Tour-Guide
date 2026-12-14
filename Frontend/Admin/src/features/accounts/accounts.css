@@ -1,0 +1,101 @@
+.accounts-page { --accounts-accent: var(--primary); }
+
+.accounts-intro {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+
+.accounts-intro .page-heading h1 { font-size: clamp(25px, 3vw, 34px); }
+.accounts-intro .primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 14px;
+  background: var(--accounts-accent);
+  border-color: var(--accounts-accent);
+  color: #fff;
+}
+
+.accounts-role-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.accounts-role-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  min-height: 86px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+}
+
+.accounts-role-card h2 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.accounts-role-card > strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+.accounts-role-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+
+.accounts-role-card[data-role='super_admin'] .accounts-role-icon { color: #fff; background: var(--accounts-accent); }
+.accounts-role-card[data-role='admin'] .accounts-role-icon { background: #ffedcc; color: #794b00; }
+.accounts-role-card[data-role='poi_manager'] .accounts-role-icon { background: #07587e; color: #fff; }
+
+.accounts-page .accounts-directory {
+  padding: 0 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.accounts-directory-header { padding: 18px 18px 12px; }
+.accounts-directory-header h2 { margin: 0; font-size: 18px; }
+.accounts-directory-header p { margin: 2px 0 14px; color: var(--muted-foreground); }
+.accounts-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.accounts-filters select, .accounts-search { min-height: 40px; border-radius: 13px; }
+.accounts-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  width: min(100%, 310px);
+  color: var(--muted-foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.accounts-search:focus-within { border-color: var(--accounts-accent); }
+.accounts-search svg { flex: none; }
+.accounts-search input { width: 100%; min-width: 0; border: 0; outline: none; background: transparent; color: var(--foreground); }
+
+.accounts-table table { margin: 0; }
+.accounts-table th, .accounts-table td { padding: 11px 16px; vertical-align: middle; }
+.accounts-table td { border-top: 1px solid var(--border); }
+.accounts-table th { white-space: nowrap; }
+.accounts-identity { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+.accounts-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--background);
+  font-weight: 650;
+}
+.accounts-identity small, .accounts-cell-note { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.accounts-role-badge { display: inline-block; border-radius: 99px; padding: 3px 9px; background: var(--background); color: var(--muted-foreground); white-space: nowrap; font-size: 12px; }
+.accounts-role-badge[data-role='super_admin'] { color: #fff; background: var(--accounts-accent); }
+.accounts-role-badge[data-role='admin'] { color: #794b00; background: #ffedcc; }
+.accounts-role-badge[data-role='poi_manager'] { color: #07587e; background: #e3f2fa; }
+.accounts-table .account-row-actions { flex-wrap: nowrap; width: max-content; gap: 6px; }
+.accounts-table .account-row-actions > button { display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 30px; border-radius: 11px; padding: 4px 8px; }
+.accounts-directory > :not(header):not(.accounts-table) { margin-inline: 18px; }

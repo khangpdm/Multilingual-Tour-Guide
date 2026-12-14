@@ -1,9 +1,9 @@
 import hashlib
 import json
 
-from app.core.config import settings
 from app.core.utils import identifier
 from app.db.connection import database
+from app.services.admin_tts import tts_available
 
 
 def enqueue(poi, locales, user, background):
@@ -28,7 +28,7 @@ def enqueue(poi, locales, user, background):
             task_id = identifier("task")
             options = {"text_hash": fingerprint, "audio_sha256": content.get("audio_sha256"), "replace_uploaded_audio": False}
             cursor.execute("INSERT INTO audio_tasks (id,poi_id,language_code,options,created_by) VALUES (%s,%s,%s,%s,%s)", (task_id, poi["poi_id"], locale, json.dumps(options), user["user_id"]))
-            if settings.get("TTS_ENDPOINT"):
+            if tts_available():
                 background.add_task(execute_task, task_id, user)
             else:
                 cursor.execute("UPDATE audio_tasks SET state='FAILED',error='TTS_NOT_CONFIGURED: configure TTS_ENDPOINT or upload MP3.',finished_at=UTC_TIMESTAMP(3) WHERE id=%s", (task_id,))

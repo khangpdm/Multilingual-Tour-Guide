@@ -1,8 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useColorScheme } from 'nativewind';
 import { DEMO_USER_LOCATIONS, Language, POIS } from '@/data/pois';
 import { fetchActiveLanguages, LanguageItem } from '@/services/languageService';
 import { fetchPOIs, fetchOfflinePOIs, POI } from '@/services/poiService';
 import { useRouter } from 'expo-router';
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import * as Location from 'expo-location';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { Alert } from 'react-native';
 import {
   requestSynthesizeAudio,
@@ -21,8 +24,28 @@ export type DownloadStatus = 'none' | 'downloading' | 'done' | 'failed';
 export type LocationMode = 'battery' | 'balanced' | 'accuracy';
 export type VoiceId = 'an' | 'hoai-my' | 'nam-minh';
 export type DemoLocation = 'near' | 'far';
+export type GpsPermissionStatus = 'unknown' | 'granted' | 'denied' | 'undetermined';
+export type ThemePreference = 'light' | 'dark' | 'system';
+export interface UserLocation {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  timestamp: number;
+}
+
+export interface PlaybackOptions {
+  position?: number;
+  locale?: string;
+  onProgress?: (seconds: number, locale: string) => void;
+  onFinish?: () => void;
+  onError?: () => void;
+  onInterrupted?: () => void;
+}
 
 interface AppContextValue {
+  // Theme
+  themePreference: ThemePreference;
+  setThemePreference: (theme: ThemePreference) => void;
   // Navigation
   activeTab: Tab;
   setActiveTab: (tab: Tab) => void;
@@ -40,6 +63,12 @@ interface AppContextValue {
   setPoiList: React.Dispatch<React.SetStateAction<POI[]>>;
   poiLoadError: boolean;
   reloadPOIs: () => void;
+  gpsLocation: UserLocation | null;
+  updateGpsLocation: (location: UserLocation) => void;
+
+  gpsPermissionStatus: GpsPermissionStatus;
+  setGpsPermissionStatus: (status: GpsPermissionStatus) => void;
+  requestGpsPermission: () => Promise<boolean>;
 
   // Language
   supportedLanguages: LanguageItem[];
@@ -91,24 +120,68 @@ interface AppContextValue {
   // Audio Player
   startPlayback: (
     poiId: string,
-    options?: { localOnly?: boolean; localAudioUri?: string }
+    options?: PlaybackOptions & { localOnly?: boolean; localAudioUri?: string }
   ) => Promise<void>;
   togglePlayback: () => Promise<void>;
   stopPlayback: () => Promise<void>;
   playingPOIId: string | null;
   isPlaying: boolean;
+  isPlaybackBusy: boolean;
   playerProgress: number;
   speechRate: number;
   setSpeechRate: (rate: number) => void;
   showMiniPlayer: boolean;
-  selectedVoice: string;
-  setSelectedVoice: (v: string) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+
+  // Theme
+  const { setColorScheme } = useColorScheme();
+
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('system');
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadTheme = async () => {
+      try {
+        const savedTheme = await AsyncStorage.getItem('@app_theme');
+
+        if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') {
+          if (mounted) {
+            setThemePreferenceState(savedTheme);
+            setColorScheme(savedTheme);
+          }
+        } else {
+          setColorScheme('system');
+        }
+      } catch (error) {
+        console.warn('[Theme] Không thể tải cài đặt theme:', error);
+        setColorScheme('system');
+      }
+    };
+
+    void loadTheme();
+
+    return () => {
+      mounted = false;
+    };
+  }, [setColorScheme]);
+
+  const setThemePreference = useCallback(
+    (theme: ThemePreference) => {
+      setThemePreferenceState(theme);
+      setColorScheme(theme);
+
+      void AsyncStorage.setItem('@app_theme', theme).catch((error) => {
+        console.warn('[Theme] Không thể lưu cài đặt theme:', error);
+      });
+    },
+    [setColorScheme]
+  );
 
   // Navigation
   const [activeTab, setActiveTab] = useState<Tab>('home');
@@ -136,7 +209,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const [autoPlay, setAutoPlay] = useState(true);
+  const [autoPlay, setAutoPlayState] = useState(true);
+  const autoPlayChanged = useRef(false);
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem('vietguide:autoplay')
+      .then((value) => {
+        if (active && !autoPlayChanged.current && value !== null)
+          setAutoPlayState(value === 'true');
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const setAutoPlay = (enabled: boolean) => {
+    autoPlayChanged.current = true;
+    setAutoPlayState(enabled);
+    void AsyncStorage.setItem('vietguide:autoplay', String(enabled)).catch(() => undefined);
+  };
   const [wifiOnly, setWifiOnly] = useState(true);
   const [voice, setVoice] = useState<VoiceId>('hoai-my');
 
@@ -161,12 +252,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // User location / Geofencing
   const [hasFollowed, setHasFollowed] = useState(false);
+
   const [userCoordinates, setUserCoordinates] = useState<[number, number] | null>(null);
+
+  // GPS thật, không chứa tọa độ demo
+  const [gpsLocation, setGpsLocation] = useState<UserLocation | null>(null);
+
+  const [gpsPermissionStatus, setGpsPermissionStatus] = useState<GpsPermissionStatus>('unknown');
+
+  const requestGpsPermission = useCallback(async (): Promise<boolean> => {
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+
+      setGpsPermissionStatus(permission.status);
+
+      return permission.status === 'granted';
+    } catch (error) {
+      console.warn('[GPS] Không thể yêu cầu quyền vị trí:', error);
+      return false;
+    }
+  }, []);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [demoLocation, setDemoLocationState] = useState<DemoLocation>('near');
   const [activationRadius, setActivationRadius] = useState(1000); // Mặc định 1000m
-  const [triggerRadius, setTriggerRadius] = useState(30);
-  const [locationMode, setLocationMode] = useState<LocationMode>('balanced');
+  const [triggerRadius, setTriggerRadius] = useState(100);
+  const [locationMode, setLocationMode] = useState<LocationMode>('accuracy');
 
   const initialLocation = DEMO_USER_LOCATIONS?.near || { lat: 10.7769, lng: 106.7009 };
   const [userLat, setUserLat] = useState<number>(initialLocation.lat);
@@ -183,33 +293,82 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Cập nhật vị trí GPS thực từ Mapbox UserLocation
+  // Cập nhật vị trí demo; GPS thực đi qua updateGpsLocation.
   const setDemoLocation = (mode: DemoLocation) => {
+    const location = DEMO_USER_LOCATIONS?.[mode];
+
+    if (!location) return;
+
     setDemoLocationState(mode);
     setIsDemoMode(true);
 
-    if (DEMO_USER_LOCATIONS?.[mode]) {
-      setUserLat(DEMO_USER_LOCATIONS[mode].lat);
-      setUserLng(DEMO_USER_LOCATIONS[mode].lng);
-    }
+    // Xóa dữ liệu GPS thật để tránh sử dụng nhầm tọa độ cũ.
+    setGpsLocation(null);
+
+    // Cập nhật vị trí hiển thị trên bản đồ.
+    setUserLat(location.lat);
+    setUserLng(location.lng);
+    setUserCoordinates([location.lng, location.lat]);
+
+    setHasFollowed(false);
   };
 
   const setUserLocation = (lat: number, lng: number) => {
-    if (!isDemoMode) {
-      setUserLat(lat);
-      setUserLng(lng);
-    }
+    if (isDemoMode) return;
+
+    setUserLat(lat);
+    setUserLng(lng);
+    setUserCoordinates([lng, lat]);
   };
 
-  const openPOI = (id: string) => {
-    setActivePOIId(id);
-    router.push({
-      pathname: '/poi/[id]',
-      params: { id },
-    });
-  };
+  const updateGpsLocation = useCallback(
+    (location: UserLocation) => {
+      if (isDemoMode) return;
+
+      const { latitude, longitude, accuracy, timestamp } = location;
+
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180 ||
+        (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) ||
+        !Number.isFinite(timestamp)
+      ) {
+        return;
+      }
+
+      const normalizedLocation: UserLocation = {
+        latitude,
+        longitude,
+        accuracy,
+        timestamp,
+      };
+
+      setGpsLocation(normalizedLocation);
+
+      setUserLat(latitude);
+      setUserLng(longitude);
+      setUserCoordinates([longitude, latitude]);
+    },
+    [isDemoMode]
+  );
 
   const [showMiniPlayer, setShowMiniPlayer] = useState(false);
+
+  const openPOI = useCallback(
+    (id: string) => {
+      setActivePOIId(id);
+      setShowMiniPlayer(false);
+      router.push({
+        pathname: '/poi/[id]',
+        params: { id },
+      });
+    },
+    [router]
+  );
 
   const closePOI = () => {
     setActivePOIId(null);
@@ -218,7 +377,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const [selectedVoice, setSelectedVoice] = useState('');
   const [playingPOIId, setPlayingPOIId] = useState<string | null>(null);
   const [playerProgress, setPlayerProgress] = useState(0);
   const [speechRate, setSpeechRateState] = useState(1);
@@ -227,209 +385,248 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
-  // --- EXPO-AUDIO PLAYER & FALLBACK LOGIC ---
+  const [isPlaybackBusy, setIsPlaybackBusy] = useState(false);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
+  const playbackGeneration = useRef(0);
+  const statusSubscriptionRef = useRef<{ remove: () => void } | null>(null);
+  const playbackOptions = useRef<PlaybackOptions | undefined>(undefined);
 
-  useEffect(() => {
-    return () => {
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.remove();
-        audioPlayerRef.current = null;
-      }
-    };
-  }, []);
-
-  const statusSubscriptionRef = useRef<any>(null);
-
-  const playAudioUrl = async (url: string): Promise<boolean> => {
-    return new Promise((resolve) => {
+  const releasePlayer = () => {
+    statusSubscriptionRef.current?.remove();
+    statusSubscriptionRef.current = null;
+    const player = audioPlayerRef.current;
+    audioPlayerRef.current = null;
+    if (player) {
+      // Releasing an Expo AudioPlayer frees its native resources, but pausing
+      // first also guarantees that a replaced/stopped stream cannot keep playing.
       try {
-        if (statusSubscriptionRef.current) {
-          statusSubscriptionRef.current.remove();
-          statusSubscriptionRef.current = null;
-        }
-        if (audioPlayerRef.current) {
-          try {
-            audioPlayerRef.current.pause();
-            audioPlayerRef.current.remove();
-          } catch (e) {}
-          audioPlayerRef.current = null;
-        }
-
-        const player = createAudioPlayer({ uri: url });
-        player.setPlaybackRate(speechRate, 'high');
-        audioPlayerRef.current = player;
-
-        let resolved = false;
-
-        statusSubscriptionRef.current = player.addListener(
-          'playbackStatusUpdate',
-          (status: any) => {
-            if (status.error) {
-              if (!resolved) {
-                resolved = true;
-                resolve(false);
-              }
-            }
-            if (status.isLoaded) {
-              if (!resolved) {
-                resolved = true;
-                try {
-                  player.seekTo(0);
-                } catch (e) {}
-
-                player.play();
-                setIsPlaying(true);
-                resolve(true);
-              }
-
-              setIsPlaying(status.playing);
-
-              if (status.duration > 0) {
-                setPlayerProgress((status.currentTime / status.duration) * 100);
-              }
-
-              if (status.didJustFinish) {
-                setIsPlaying(false);
-                setPlayerProgress(100);
-              }
-            }
-          }
-        );
-
-        setTimeout(() => {
-          if (!resolved) {
-            resolved = true;
-            resolve(false);
-          }
-        }, 4000);
-      } catch (error) {
-        resolve(false);
-      }
-    });
-  };
-
-  const waitForTaskCompletion = async (taskId: string, maxAttempts = 15): Promise<boolean> => {
-    for (let i = 0; i < maxAttempts; i++) {
-      try {
-        const taskData = await getAudioTaskStatus(taskId);
-        const state = taskData?.state || taskData?.status;
-        if (state === 'COMPLETED' || state === 'completed') {
-          return true;
-        }
-        if (state === 'FAILED' || state === 'failed') {
-          return false;
-        }
-      } catch (e) {}
-      await new Promise((resolve) => setTimeout(resolve, 2000)); // Đợi 2s mỗi lần kiểm tra
+        player.pause();
+      } catch {}
+      player.remove();
     }
-    return false;
   };
+
+  useEffect(
+    () => () => {
+      playbackGeneration.current += 1;
+      releasePlayer();
+    },
+    []
+  );
 
   const startPlayback = async (
     poiId: string,
-    options: { localOnly?: boolean; localAudioUri?: string } = {}
-  ) => {
+    options?: PlaybackOptions & { localOnly?: boolean; localAudioUri?: string }
+  ): Promise<void> => {
+    const generation = ++playbackGeneration.current;
+    const previousOptions = playbackOptions.current;
+    playbackOptions.current = options;
+    previousOptions?.onInterrupted?.();
+    const current = () => playbackGeneration.current === generation;
     const targetLang = language;
+    const poi = pois.find((item) => item.id === poiId);
 
-    if (options.localOnly) {
-      let localAudioUri = options.localAudioUri;
-      if (!localAudioUri) {
+    releasePlayer();
+    setPlayingPOIId(poiId);
+    setShowMiniPlayer(true);
+    setIsPlaying(false);
+    setIsPlaybackBusy(true);
+    setPlayerProgress(0);
+
+    const play = (url: string | undefined | null, locale: string): Promise<boolean> => {
+      if (!url || !current()) return Promise.resolve(false);
+
+      return new Promise<boolean>((resolve) => {
+        let settled = false;
+        let started = false;
+        let finished = false;
+        let loading = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = (success: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(success);
+        };
+
         try {
-          localAudioUri = (await findOfflineAudioUri(poiId, targetLang)) || undefined;
-        } catch (error) {
-          console.warn('[OfflineAudio] Không đọc được audio pack:', error);
-        }
-      }
-      if (!localAudioUri) return;
+          const player = createAudioPlayer({ uri: url }, { updateInterval: 500 });
+          audioPlayerRef.current = player;
+          const active = () => current() && audioPlayerRef.current === player;
+          const fail = () => {
+            if (active()) releasePlayer();
+            finish(false);
+          };
 
-      setPlayingPOIId(poiId);
-      setShowMiniPlayer(true);
-      setPlayerProgress(0);
-      if (!(await playAudioUrl(localAudioUri))) {
-        console.warn(`[OfflineAudio] Không thể tự phát audio local cho ${poiId}.`);
+          timer = setTimeout(fail, 8000);
+          statusSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
+            if (!active()) return;
+            if (status.error) {
+              fail();
+              if (started && !finished) {
+                setPlayingPOIId(null);
+                setIsPlaying(false);
+                setIsPlaybackBusy(false);
+                setShowMiniPlayer(false);
+                if (playbackOptions.current === options) playbackOptions.current = undefined;
+                if (options?.onError) options.onError();
+                else Alert.alert(i18n.t('detail.audioNarration'), i18n.t('detail.noAudio'));
+              }
+              return;
+            }
+
+            if (loading && status.isLoaded) {
+              loading = false;
+              void (async () => {
+                try {
+                  if (options?.position && options.locale === locale) {
+                    const position = Math.min(options.position, Math.max(0, status.duration - 1));
+                    if (position > 0) await player.seekTo(position);
+                  }
+                  if (!active()) return;
+                  player.setPlaybackRate(speechRate, 'high');
+                  started = true;
+                  player.play();
+                  setIsPlaying(true);
+                  setIsPlaybackBusy(false);
+                  finish(true);
+                } catch {
+                  fail();
+                }
+              })();
+              return;
+            }
+
+            if (!started || finished) return;
+            setIsPlaying(status.playing);
+            if (status.duration > 0) {
+              setPlayerProgress((status.currentTime / status.duration) * 100);
+            }
+            options?.onProgress?.(status.currentTime, locale);
+            if (status.didJustFinish) {
+              finished = true;
+              setIsPlaying(false);
+              setPlayerProgress(100);
+              if (playbackOptions.current === options) playbackOptions.current = undefined;
+              options?.onFinish?.();
+            }
+          });
+        } catch {
+          finish(false);
+        }
+      }).catch(() => false);
+    };
+
+    // The worker retries configured TTS providers, so generation can take
+    // longer than the old 30-second client polling window.
+    const waitForTaskCompletion = async (taskId: string, maxAttempts = 105) => {
+      for (let attempt = 0; attempt < maxAttempts && current(); attempt += 1) {
+        try {
+          const task = await getAudioTaskStatus(taskId);
+          const state = (task.state || task.status || '').toLowerCase();
+          if (state === 'completed') return true;
+          if (state === 'failed') return false;
+        } catch {
+          // Retry transient polling errors and continue to audio fallback.
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      return false;
+    };
+
+    if (options?.localOnly) {
+      try {
+        const localAudioUri =
+          options.localAudioUri || (await findOfflineAudioUri(poiId, targetLang));
+        if (current() && localAudioUri && (await play(localAudioUri, targetLang))) return;
+      } catch (error) {
+        console.warn(`[OfflineAudio] Không thể phát audio local cho ${poiId}:`, error);
+      }
+      if (current()) {
+        setPlayingPOIId(null);
         setIsPlaying(false);
+        setIsPlaybackBusy(false);
+        setPlayerProgress(0);
+        setShowMiniPlayer(false);
+        if (playbackOptions.current === options) playbackOptions.current = undefined;
       }
       return;
     }
 
-    setPlayingPOIId(poiId);
-    setShowMiniPlayer(true);
-    setPlayerProgress(0);
-
-    const selected = pois.find((item) => item.id === poiId);
-    const selectedAudio = selected?.audioUrls?.[targetLang] || selected?.audioUrls?.en;
-    if (selectedAudio?.startsWith('file://') && (await playAudioUrl(selectedAudio))) return;
-
-    // BƯỚC 1: Ưu tiên audio đã tải về thiết bị.
     try {
-      const localAudioUri = await findOfflineAudioUri(poiId, targetLang);
-
-      if (localAudioUri) {
-        console.log(`[OfflineAudio] Phát audio local: ${localAudioUri}`);
-
-        const successLocal = await playAudioUrl(localAudioUri);
-
-        if (successLocal) return;
-
-        console.warn('[OfflineAudio] Phát audio local thất bại.');
-      } else {
-        console.log(`[OfflineAudio] Không tìm thấy audio local cho ${poiId}/${targetLang}`);
+      let offlinePoi: POI | undefined;
+      try {
+        offlinePoi = (await loadOfflinePOIs()).find((item) => item.id === poiId);
+      } catch {
+        // Offline resources may not exist on this device.
       }
-    } catch (error) {
-      console.warn('[OfflineAudio] Lỗi đọc audio local:', error);
-    }
+      if (!current()) return;
 
-    // Fallback sang Backend.
-    const primaryAudioUrl = getAudioFileUrl(poiId, targetLang);
+      if (
+        await play(
+          offlinePoi?.audioUrls?.[targetLang],
+          offlinePoi?.audioLocales?.[targetLang] || targetLang
+        )
+      )
+        return;
 
-    console.log(`[Audio] Thử phát URL trực tiếp: ${primaryAudioUrl}`);
+      const selectedAudio = poi?.audioUrls?.[targetLang];
+      const selectedLocale = poi?.audioLocales?.[targetLang] || targetLang;
+      if (selectedAudio?.startsWith('file://') && (await play(selectedAudio, selectedLocale)))
+        return;
 
-    const successCurrent = await playAudioUrl(primaryAudioUrl);
-    if (successCurrent) return;
+      const localAudioUri = await findOfflineAudioUri(poiId, targetLang).catch(() => null);
+      if (!current()) return;
+      if (await play(localAudioUri, targetLang)) return;
 
-    // BƯỚC 2: Gọi POST /audio/synthesize
-    console.log(`[Audio Fallback] Chưa có sẵn file [${targetLang}]. Đang gọi API synthesize...`);
-    try {
-      const response = await requestSynthesizeAudio(poiId, targetLang);
+      const primaryAudioUrl = getAudioFileUrl(poiId, targetLang);
+      // If Mobile reports no audio URL, ask the backend to generate it before
+      // making a doomed request to /audio/{poi}/{locale}.mp3.
+      if (selectedAudio && (await play(selectedAudio, selectedLocale))) return;
+      if (!current()) return;
 
-      if (response.status === 'ready') {
-        const successReady = await playAudioUrl(
-          resolvedAudioUrl(response.audio_url) || primaryAudioUrl
-        );
-        if (successReady) return;
-      }
-      // Nếu backend đưa vào hàng đợi ("queued") và trả về task_id
-      else if (response.status === 'queued' && response.task_id) {
-        console.log(`[Audio Fallback] Đã xếp hàng task: ${response.task_id}. Đang chờ render...`);
-        const isCompleted = await waitForTaskCompletion(response.task_id);
-
-        if (isCompleted) {
-          const retrySuccess = await playAudioUrl(primaryAudioUrl);
-          if (retrySuccess) return;
+      try {
+        const response = await requestSynthesizeAudio(poiId, targetLang);
+        if (!current()) return;
+        if (response.status === 'ready') {
+          const readyUrl = resolvedAudioUrl(response.audio_url) || primaryAudioUrl;
+          if (await play(readyUrl, response.audio_fallback_locale || targetLang)) return;
+          if (readyUrl !== primaryAudioUrl && (await play(primaryAudioUrl, targetLang))) return;
+        } else if (response.task_id && (await waitForTaskCompletion(response.task_id))) {
+          if (!current()) return;
+          if (await play(primaryAudioUrl, targetLang)) return;
         }
+      } catch (error) {
+        console.warn('[Audio] Không thể tổng hợp audio:', error);
       }
-    } catch (e) {
-      console.warn('[Audio Fallback] Lỗi khi gọi synthesize hoặc chờ task:', e);
-    }
+      if (!current()) return;
 
-    // BƯỚC 3: Fallback cuối cùng sang Tiếng Anh ('en') nếu tất cả thất bại
-    if (targetLang !== 'en') {
-      console.log(
-        '[Audio Fallback] Quá trình tạo audio thất bại. Đang chuyển sang phát file tiếng Anh (en) mặc định...'
-      );
-      const fallbackEnUrl = getAudioFileUrl(poiId, 'en');
-      const successEn = await playAudioUrl(fallbackEnUrl);
-      if (successEn) return;
-    }
+      if (targetLang !== 'en') {
+        if (await play(offlinePoi?.audioUrls?.en, offlinePoi?.audioLocales?.en || 'en')) return;
+        const englishAudio = poi?.audioUrls?.en;
+        if (englishAudio && (await play(englishAudio, poi?.audioLocales?.en || 'en'))) return;
+      }
 
-    try {
-      const offline = (await loadOfflinePOIs()).find((item) => item.id === poiId);
-      const offlineAudio = offline?.audioUrls?.[targetLang] || offline?.audioUrls?.en;
-      if (offlineAudio && (await playAudioUrl(offlineAudio))) return;
-    } catch {}
-    Alert.alert(i18n.t('detail.audioNarration'), i18n.t('detail.noAudio'));
-    setIsPlaying(false);
+      if (!current()) return;
+      setPlayingPOIId(null);
+      setIsPlaying(false);
+      setIsPlaybackBusy(false);
+      setPlayerProgress(0);
+      setShowMiniPlayer(false);
+      if (playbackOptions.current === options) playbackOptions.current = undefined;
+      if (options?.onError) options.onError();
+      else Alert.alert(i18n.t('detail.audioNarration'), i18n.t('detail.noAudio'));
+    } catch (error) {
+      if (!current()) return;
+      console.warn('[Audio] Lỗi không mong đợi khi phát audio:', error);
+      setPlayingPOIId(null);
+      setIsPlaying(false);
+      setIsPlaybackBusy(false);
+      setShowMiniPlayer(false);
+      if (playbackOptions.current === options) playbackOptions.current = undefined;
+      if (options?.onError) options.onError();
+      else Alert.alert(i18n.t('detail.audioNarration'), i18n.t('detail.noAudio'));
+    }
   };
 
   const startPlaybackRef = useRef(startPlayback);
@@ -465,15 +662,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const stopPlayback = async () => {
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.pause();
-      audioPlayerRef.current.remove();
-      audioPlayerRef.current = null;
-    }
+    playbackGeneration.current += 1;
+    const options = playbackOptions.current;
+    playbackOptions.current = undefined;
+    releasePlayer();
     setPlayingPOIId(null);
     setIsPlaying(false);
+    setIsPlaybackBusy(false);
     setPlayerProgress(0);
     setShowMiniPlayer(false);
+    options?.onInterrupted?.();
   };
 
   const setSpeechRate = (rate: number) => {
@@ -505,7 +703,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (isDemoMode) {
           await Promise.resolve();
           if (!closed) {
-            setPoiList(POIS);
+            setPoiList(POIS.map((poi) => ({ ...poi, geofence_radius_m: triggerRadius })));
             setPoiLoadError(false);
           }
           return;
@@ -596,7 +794,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       closed = true;
       clearInterval(timer);
     };
-  }, [isDemoMode, poiRefresh, language]);
+  }, [isDemoMode, poiRefresh, language, triggerRadius]);
 
   // Foreground geofence: trigger once on entry, then re-arm after leaving.
   // Automatic playback is intentionally limited to audio installed from an Offline Pack.
@@ -685,6 +883,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        themePreference,
+        setThemePreference,
         // Navigation
         activeTab,
         setActiveTab,
@@ -731,6 +931,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDemoLocation,
         isDemoMode,
         setIsDemoMode,
+        gpsLocation,
+        updateGpsLocation,
+        gpsPermissionStatus,
+        setGpsPermissionStatus,
+        requestGpsPermission,
 
         // Explore
         exploreSearch,
@@ -756,12 +961,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         stopPlayback,
         playingPOIId,
         isPlaying,
+        isPlaybackBusy,
         playerProgress,
         speechRate,
         setSpeechRate,
         showMiniPlayer,
-        selectedVoice,
-        setSelectedVoice,
       }}
     >
       {children}

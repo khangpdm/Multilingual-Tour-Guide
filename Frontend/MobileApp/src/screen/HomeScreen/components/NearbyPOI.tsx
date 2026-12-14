@@ -4,6 +4,8 @@ import { POI } from '@/services/poiService';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { getImageSource } from '@/utils/imageSource';
+import { useApp } from '@/store/AppContext';
 
 interface NearbyPOIProps {
   nearbyPOIs: POI[];
@@ -32,7 +34,7 @@ export default function NearbyPOI({
         </Text>
       </View>
 
-      <View className="rounded-b-xl bg-white/95 p-2">
+      <View className="rounded-b-xl bg-white/95 p-2 dark:bg-slate-800/95">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -49,20 +51,22 @@ export default function NearbyPOI({
                 key={p.id}
                 activeOpacity={0.8}
                 onPress={() => onSelectPOI(p.id)}
-                className="flex-row items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5 active:bg-orange-100"
+                className="flex-row items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1.5 active:bg-orange-100 dark:border-orange-900 dark:bg-orange-950 dark:active:bg-orange-900"
               >
                 <Image
-                  source={{ uri: p.coverImage }}
-                  className="h-10 w-10 rounded-lg bg-gray-200"
+                  source={getImageSource(p.coverImage)}
+                  className="h-10 w-10 rounded-lg bg-gray-200 dark:bg-slate-700"
                 />
                 <View>
                   <Text
-                    className="max-w-[100px] text-[10px] font-semibold text-gray-800"
+                    className="max-w-[100px] text-[10px] font-semibold text-gray-800 dark:text-slate-100"
                     numberOfLines={1}
                   >
                     {poiName}
                   </Text>
-                  <Text className="text-[9px] font-medium text-orange-600">{distanceStr}</Text>
+                  <Text className="text-[9px] font-medium text-orange-600 dark:text-orange-400">
+                    {distanceStr}
+                  </Text>
                 </View>
               </TouchableOpacity>
             );

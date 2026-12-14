@@ -5,6 +5,7 @@ import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import { Platform } from 'react-native';
 import { API_BASE_URL, assetUrl, httpGet } from './httpClient';
 import { mapPOI, type POI, type PublicPOI } from './poiService';
+import type { PublishedTour } from '@/types/tour';
 
 export interface OfflineRelease {
   id: string;
@@ -23,6 +24,7 @@ interface Manifest {
   source_hash: string;
   language?: string;
   pois?: PublicPOI[];
+  tours?: PublishedTour[];
   content?: ({ poi_id: string } & PublicPOI['content'][string])[];
   resources: { path: string; sha256: string; url: string }[];
 }
@@ -37,6 +39,7 @@ export interface OfflineInstall {
   bytes: number;
   folder: string;
   pois: POI[];
+  tours?: PublishedTour[];
 }
 
 const storageKey = `tour-offline-v1:${API_BASE_URL}`;
@@ -203,6 +206,7 @@ export async function installOffline(
       bytes,
       folder: folder.uri,
       pois,
+      tours: manifests[0].tours,
     };
     await AsyncStorage.setItem(
       storageKey,

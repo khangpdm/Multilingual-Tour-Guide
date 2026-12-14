@@ -4,6 +4,7 @@ import ExploreScreen from '@/screen/ExploreScreen/ExploreScreen';
 import HomeScreen from '@/screen/HomeScreen/HomeScreen';
 import QRScanScreen from '@/screen/QRScreen/QRScreen';
 import SettingsScreen from '@/screen/Setting/SettingsScreen';
+import MiniPlayer from '@/components/MiniPlayer';
 import { useApp } from '@/store/AppContext';
 import { initializeI18n } from '@/i18n';
 import React, { useEffect, useState } from 'react';
@@ -38,6 +39,8 @@ function AppShell() {
           <SettingsScreen />
         </View>
       </View>
+
+      <MiniPlayer />
 
       <BottomNav />
     </SafeAreaView>

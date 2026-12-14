@@ -28,7 +28,7 @@ export default function BottomNav() {
 
   return (
     <View
-      className="w-full flex-row bg-white border-t border-gray-200"
+      className="w-full flex-row border-t border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"
       style={{ paddingBottom: insets.bottom }}
     >
       {TABS.map(({ id, labelKey, Icon }) => {
@@ -71,7 +71,7 @@ export default function BottomNav() {
             <Text
               className="text-[10px] font-medium leading-none"
               style={{
-                color: isCenter ? (active ? '#0d9488' : '#6b7280') : active ? '#0d9488' : '#9ca3af',
+                color: isCenter ? (active ? '#0d9488' : '#9ca3af') : active ? '#0d9488' : '#9ca3af',
               }}
             >
               {t(labelKey)}

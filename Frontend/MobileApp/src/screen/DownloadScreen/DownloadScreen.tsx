@@ -361,8 +361,10 @@ export default function DownloadScreen() {
           ) : null}
         </View>
 
-        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4">
-          <Text className="text-base font-extrabold text-slate-900">{t('offline.published')}</Text>
+        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+          <Text className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+            {t('offline.published')}
+          </Text>
 
           <Text className="mt-2 text-sm text-teal-700">
             {t('offline.saved', {
@@ -373,8 +375,14 @@ export default function DownloadScreen() {
 
           <Text className="mt-2 text-xs text-slate-500">{t('offline.explanation')}</Text>
 
-          <Pressable onPress={() => setRefresh((value) => value + 1)} accessibilityRole="button">
-            <Text className="mt-3 font-semibold text-teal-700">{t('offline.refresh')}</Text>
+          <Pressable
+            onPress={() => setRefresh((value) => value + 1)}
+            disabled={downloading}
+            accessibilityRole="button"
+          >
+            <Text className="mt-3 font-semibold text-teal-700 dark:text-teal-300">
+              {t('offline.refresh')}
+            </Text>
           </Pressable>
         </View>
 
@@ -387,11 +395,11 @@ export default function DownloadScreen() {
         ) : null}
 
         <View className="px-4">
-          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600">
+          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600 dark:text-slate-300">
             {t('offline.published')}
           </Text>
           {!installed.length && (
-            <Text className="text-sm text-slate-500">{t('offline.empty')}</Text>
+            <Text className="text-sm text-slate-500 dark:text-slate-400">{t('offline.empty')}</Text>
           )}
           {installed.map((pack) => {
             const zoneName =
@@ -403,19 +411,19 @@ export default function DownloadScreen() {
             return (
               <View
                 key={pack.zone_id}
-                className="mb-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4"
+                className="mb-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950"
               >
                 <View className="flex-1">
-                  <Text className="font-bold text-slate-800">
+                  <Text className="font-bold text-slate-800 dark:text-slate-100">
                     {zoneName} · v{pack.version}
                   </Text>
-                  <Text className="mt-1 text-sm text-teal-700">
+                  <Text className="mt-1 text-sm text-teal-700 dark:text-teal-300">
                     {Object.keys(pack.languages)
                       .map((code) => code.toUpperCase())
                       .join(', ')}{' '}
                     · {sizeLabel(pack.common.size_bytes + shardBytes)}
                   </Text>
-                  <Text className="mt-1 text-xs text-slate-500">
+                  <Text className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     {pack.status === 'ready' ? t('offline.ready') : 'Có shard chưa hoàn tất'}
                   </Text>
                 </View>

@@ -8,12 +8,21 @@ import { ApiError } from '@/services/httpClient';
 import { getOfflinePackMetadata } from '@/services/offlinePackService';
 import { IconFlash, IconClose } from '@/components/Icons';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { useTour } from '@/store/TourContext';
+import { resumeTourPath } from '@/screen/TourScreen/TourEntry';
 
 type ScanState = 'idle' | 'scanning' | 'success' | 'invalid' | 'missing';
 
 export default function QRScanScreen() {
   const { t } = useTranslation();
-  const { openPOI, language, setPoiList } = useApp();
+  const { openPOI, language, setPoiList, activeTab, setActiveTab } = useApp();
+  const router = useRouter();
+  const { listen } = useTour();
+  const navigation = useRef({ listen, openPOI, router });
+  useEffect(() => {
+    navigation.current = { listen, openPOI, router };
+  }, [listen, openPOI, router]);
   const [permission, requestPermission] = useCameraPermissions();
   const [flash, setFlash] = useState(false);
   const [state, setState] = useState<ScanState>('idle');
@@ -87,32 +96,40 @@ export default function QRScanScreen() {
       setState('success');
 
       timerRef.current = setTimeout(() => {
-        openPOI(poi.id);
+        const actions = navigation.current;
+        if (actions.listen('qr', poi.id)) {
+          setActiveTab('home');
+          actions.router.push(resumeTourPath);
+        } else actions.openPOI(poi.id);
         timerRef.current = null;
         lockedRef.current = false;
         setState('idle');
         setScannedLabel('');
       }, 700);
     },
-    [openPOI, language, setPoiList]
+    [language, setPoiList, setActiveTab]
   );
+
+  if (activeTab !== 'scan') return null;
 
   if (!permission) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-950 px-6">
-        <Text className="text-center text-sm text-white">{t('qr.checkingPermission')}</Text>
+      <View className="flex-1 items-center justify-center bg-white px-6 dark:bg-gray-950">
+        <Text className="text-center text-sm text-gray-800 dark:text-white">
+          {t('qr.checkingPermission')}
+        </Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-950 px-7">
-        <Text className="mb-3 text-center text-xl font-bold text-white">
+      <View className="flex-1 items-center justify-center bg-white px-7 dark:bg-gray-950">
+        <Text className="mb-3 text-center text-xl font-bold text-gray-900 dark:text-white">
           {t('qr.permissionTitle')}
         </Text>
 
-        <Text className="mb-6 text-center text-sm leading-6 text-gray-300">
+        <Text className="mb-6 text-center text-sm leading-6 text-gray-600 dark:text-gray-300">
           {t('qr.permissionDescription')}
         </Text>
 
@@ -173,7 +190,9 @@ export default function QRScanScreen() {
           facing="back"
           enableTorch={flash}
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={state === 'idle' ? handleBarcodeScanned : undefined}
+          onBarcodeScanned={
+            activeTab === 'scan' && state === 'idle' ? handleBarcodeScanned : undefined
+          }
         />
 
         {/* Lớp phủ nhẹ trên camera */}
@@ -254,8 +273,8 @@ export default function QRScanScreen() {
       </View>
 
       {/* Hướng dẫn */}
-      <View className="bg-gray-900 px-5 pb-7 pt-5">
-        <Text className="mb-3 text-xs font-bold tracking-widest text-gray-400">
+      <View className="bg-white px-5 pb-7 pt-5 dark:bg-gray-900">
+        <Text className="mb-3 text-xs font-bold tracking-widest text-gray-500 dark:text-gray-400">
           {t('qr.instructions').toLocaleUpperCase()}
         </Text>
 
@@ -264,8 +283,12 @@ export default function QRScanScreen() {
             <Text className="text-sm font-bold text-teal-300">1</Text>
           </View>
           <View className="flex-1">
-            <Text className="mb-1 text-sm font-semibold text-white">{t('qr.step1Title')}</Text>
-            <Text className="text-xs leading-5 text-gray-400">{t('qr.step1Description')}</Text>
+            <Text className="mb-1 text-sm font-semibold text-gray-900 dark:text-white">
+              {t('qr.step1Title')}
+            </Text>
+            <Text className="text-xs leading-5 text-gray-600 dark:text-gray-400">
+              {t('qr.step1Description')}
+            </Text>
           </View>
         </View>
 

@@ -33,6 +33,42 @@
 .stat-chart-scroll { overflow-x: auto; }
 .stat-chart-scroll svg { display: block; width: 100%; min-width: 500px; }
 .stat-chart-scroll text { fill: #84929c; font-size: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .overview-page :is(.bar-track, .stat-progress-track) > i {
+    transform-origin: left center;
+    animation: dashboard-bar-grow 600ms cubic-bezier(.2, .7, .3, 1) backwards;
+  }
+
+  .dashboard-line-series {
+    animation: dashboard-line-reveal 800ms ease-out backwards;
+  }
+
+  .dashboard-donut-segments {
+    transform-box: view-box;
+    transform-origin: center;
+    animation: dashboard-donut-enter 650ms ease-out backwards;
+  }
+
+  .overview-page .dashboard-chart-waiting :is(.dashboard-line-series, .dashboard-donut-segments),
+  .overview-page .dashboard-chart-waiting.bar-chart .bar-track > i,
+  .overview-page .dashboard-chart-waiting.stat-progress-track > i {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes dashboard-bar-grow {
+  from { transform: scaleX(0); }
+}
+
+@keyframes dashboard-line-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes dashboard-donut-enter {
+  from { opacity: 0; transform: scale(.86) rotate(-18deg); }
+}
 .stat-data { font-size: 11px; margin-top: 15px; color: #738591; }
 .stat-data summary { cursor: pointer; }
 .stat-data table { width: 100%; margin-top: 12px; border-collapse: collapse; }

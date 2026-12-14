@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react'
-import { FileAudio, FileText, Globe, Layers, MapPin, QrCode, Radio, Smartphone } from 'lucide-react'
+import { FileAudio, FileText, Globe, Layers, MapPin, QrCode, Smartphone } from 'lucide-react'
 import { api } from '../../admin/api'
 import { useAdmin } from '../../admin/store'
 import './statistics.css'
+import { observeChart } from './observeChart'
 
 const colors = ['#79c9e6', '#efa6bd', '#b7add9', '#f1d493', '#82cbb6', '#a4b5c4']
 const number = (value: number) => value.toLocaleString('vi-VN')
@@ -18,36 +19,38 @@ const monthKey = (value: string | null) => {
 function Progress({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
   return <div className="stat-progress">
     <div><span>{label}</span><strong>{number(value)} / {number(total)} <small>({total ? `${percent(value, total)}%` : '—'})</small></strong></div>
-    <div className="stat-progress-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Math.max(total, 1)} aria-valuenow={value} aria-valuetext={total ? `${value} trên ${total}` : 'Chưa có dữ liệu'}><i style={{ width: `${percent(value, total)}%`, background: color }} /></div>
+    <div className="stat-progress-track" ref={observeChart} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Math.max(total, 1)} aria-valuenow={value} aria-valuetext={total ? `${value} trên ${total}` : 'Chưa có dữ liệu'}><i style={{ width: `${percent(value, total)}%`, background: color }} /></div>
   </div>
 }
 
 export function Statistics() {
-  const { data, can, busy, tableCounts } = useAdmin()
+  const { data, can, busy, mode } = useAdmin()
   const [months, setMonths] = useState(6)
   const chartId = useId().replace(/:/g, '')
   const viewPois = can('poi.view')
   const viewAudio = can('audio.view_tasks')
-  const [activeDevices, setActiveDevices] = useState<number | null>(null)
-  const [presenceError, setPresenceError] = useState(false)
+  const [uniqueDevices, setUniqueDevices] = useState<number | null>(null)
+  const [uniqueDevicesError, setUniqueDevicesError] = useState(false)
   useEffect(() => {
-    if (!viewPois) return
+    setUniqueDevices(null)
+    setUniqueDevicesError(false)
+    if (!viewPois || mode !== 'live') return
     let disposed = false
     let pending = false
     const refresh = async () => {
       if (pending) return
       pending = true
       try {
-        const result = await api<{ active_devices: number }>('/admin/mobile/active-devices')
-        if (!disposed) { setActiveDevices(result.active_devices); setPresenceError(false) }
+        const result = await api<{ unique_devices: number }>('/admin/analytics/summary')
+        if (!disposed) { setUniqueDevices(result.unique_devices); setUniqueDevicesError(false) }
       } catch {
-        if (!disposed) { setActiveDevices(null); setPresenceError(true) }
+        if (!disposed) { setUniqueDevices(null); setUniqueDevicesError(true) }
       } finally { pending = false }
     }
     void refresh()
     const timer = window.setInterval(() => void refresh(), 15000)
     return () => { disposed = true; window.clearInterval(timer) }
-  }, [viewPois])
+  }, [viewPois, mode])
   const activeLanguages = data.languages.filter(language => language.is_active)
   const pois = data.pois.filter(poi => poi.status !== 'archived')
   const published = pois.filter(poi => poi.status === 'active')
@@ -67,13 +70,12 @@ export function Statistics() {
   const monthAudio = data.tasks.filter(task => task.status === 'completed' && monthKey(task.finished_at) === thisMonth).length
   const cards = [
     { label: 'Tổng địa điểm', value: data.pois.length, note: `${newPois} địa điểm tạo trong tháng`, icon: MapPin, tone: 'peach', visible: viewPois },
-    { label: 'Sự kiện analytics', value: tableCounts.analytics_events ?? 0, note: 'Số dòng trong bảng analytics_events', icon: Radio, tone: 'mint', visible: viewPois },
+    { label: 'Thiết bị đang hoạt động', value: uniqueDevices, note: mode === 'demo' ? 'Không có dữ liệu thiết bị trong demo' : uniqueDevicesError ? 'Không thể tải số thiết bị' : 'Số thiết bị duy nhất đã ghi nhận', icon: Smartphone, tone: 'mint', visible: viewPois },
     { label: 'Khu vực hoạt động', value: data.zones.filter(zone => zone.is_active).length, note: `${data.zones.length} khu vực trong hệ thống`, icon: Layers, tone: 'lilac', visible: viewPois },
     { label: 'Ngôn ngữ đang bật', value: activeLanguages.length, note: `${data.languages.length} ngôn ngữ đã cấu hình`, icon: Globe, tone: 'sand', visible: viewPois },
     { label: 'Kịch bản thuyết minh', value: textCount, note: 'Trên ngôn ngữ đang bật', icon: FileText, tone: 'blue', visible: viewPois },
     { label: 'Bản nội dung có audio', value: audioCount, note: 'Không tính địa điểm lưu trữ', icon: FileAudio, tone: 'pink', visible: viewPois },
     { label: 'Địa điểm có mã QR', value: withQr, note: `Trên ${pois.length} địa điểm chưa lưu trữ`, icon: QrCode, tone: 'mint', visible: viewPois },
-    { label: 'Thiết bị đang hoạt động', value: activeDevices, note: presenceError ? 'Không thể tải trạng thái thiết bị' : 'Có tín hiệu trong 2 phút gần nhất', icon: Smartphone, tone: 'peach', visible: viewPois },
   ].filter(card => card.visible)
   const categoryCounts = new Map<string, number>()
   for (const poi of data.pois) {
@@ -116,9 +118,9 @@ export function Statistics() {
     </article>)}</div>
     <div className={`stat-charts ${!viewPois ? 'stat-charts-single' : ''}`}>
       {viewPois && <article className="panel stat-category"><h2>Địa điểm theo danh mục</h2><p className="stat-caption">Toàn bộ địa điểm, kể cả đã lưu trữ</p>
-        <div className="stat-donut"><svg viewBox="0 0 160 160" role="img" aria-label={`Phân bố ${data.pois.length} địa điểm theo danh mục`}>
+        <div className="stat-donut" ref={observeChart}><svg viewBox="0 0 160 160" role="img" aria-label={`Phân bố ${data.pois.length} địa điểm theo danh mục`}>
           <circle cx="80" cy="80" r="59" fill="none" stroke="#edf1f6" strokeWidth="23" />
-          {segments.map(segment => <circle key={segment.label} cx="80" cy="80" r="59" fill="none" pathLength="100" stroke={segment.color} strokeWidth="23" strokeDasharray={`${segment.size} ${100 - segment.size}`} strokeDashoffset={-segment.start} transform="rotate(-90 80 80)"><title>{`${segment.label}: ${segment.value}`}</title></circle>)}
+          <g className="dashboard-donut-segments">{segments.map(segment => <circle key={segment.label} cx="80" cy="80" r="59" fill="none" pathLength="100" stroke={segment.color} strokeWidth="23" strokeDasharray={`${segment.size} ${100 - segment.size}`} strokeDashoffset={-segment.start} transform="rotate(-90 80 80)"><title>{`${segment.label}: ${segment.value}`}</title></circle>)}</g>
           <text x="80" y="80" textAnchor="middle" className="stat-donut-total">{number(data.pois.length)}</text><text x="80" y="99" textAnchor="middle" className="stat-donut-label">địa điểm</text>
         </svg></div>
         <ul className="stat-legend">{segments.map(segment => <li key={segment.label}><i style={{ background: segment.color }} /><span>{segment.label}</span><strong>{number(segment.value)} <small>({percent(segment.value, data.pois.length)}%)</small></strong></li>)}</ul>
@@ -126,12 +128,12 @@ export function Statistics() {
       </article>}
       <article className="panel stat-monthly"><div className="stat-heading"><div><h2>Xu hướng nội dung theo tháng</h2><p className="stat-caption">Theo thời điểm tạo địa điểm và hoàn tất tác vụ (UTC+7)</p></div><select aria-label="Khoảng thống kê theo tháng" value={months} onChange={event => setMonths(Number(event.target.value))}><option value={6}>6 tháng gần đây</option><option value={12}>12 tháng gần đây</option></select></div>
         <div className="stat-series">{series.map(item => <span key={item.key}><i style={{ background: item.color }} />{item.label}</span>)}</div>
-        <div className="stat-chart-scroll"><svg viewBox="0 0 720 250" role="img" aria-label={`Biểu đồ số địa điểm tạo mới và tác vụ audio hoàn tất trong ${months} tháng`}>
+        <div className="stat-chart-scroll" ref={observeChart}><svg viewBox="0 0 720 250" role="img" aria-label={`Biểu đồ số địa điểm tạo mới và tác vụ audio hoàn tất trong ${months} tháng`}>
           <defs>{series.map(item => <linearGradient key={item.key} id={`${chartId}-${item.key}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={item.color} stopOpacity=".5" /><stop offset="100%" stopColor={item.color} stopOpacity=".08" /></linearGradient>)}</defs>
           {[0, 1, 2, 3, 4].map(tick => <g key={tick}><line x1="44" x2="684" y1={yPoint(tick * scale / 4)} y2={yPoint(tick * scale / 4)} stroke="#edf0f4" /><text x="32" y={yPoint(tick * scale / 4) + 4} textAnchor="end">{number(tick * scale / 4)}</text></g>)}
           {series.map(item => {
             const points = timeline.map((entry, index) => `${xPoint(index)},${yPoint(entry[item.key])}`).join(' ')
-            return <g key={item.key}><polygon points={`44,208 ${points} 684,208`} fill={`url(#${chartId}-${item.key})`} /><polyline points={points} fill="none" stroke={item.color} strokeWidth="2.5" />{timeline.map((entry, index) => <circle key={entry.label} cx={xPoint(index)} cy={yPoint(entry[item.key])} r="3" fill={item.color}><title>{`${entry.label} · ${item.label}: ${entry[item.key]}`}</title></circle>)}</g>
+            return <g key={item.key} className="dashboard-line-series"><polygon points={`44,208 ${points} 684,208`} fill={`url(#${chartId}-${item.key})`} /><polyline points={points} fill="none" stroke={item.color} strokeWidth="2.5" />{timeline.map((entry, index) => <circle key={entry.label} cx={xPoint(index)} cy={yPoint(entry[item.key])} r="3" fill={item.color}><title>{`${entry.label} · ${item.label}: ${entry[item.key]}`}</title></circle>)}</g>
           })}
           {timeline.map((entry, index) => <text key={entry.label} x={xPoint(index)} y="233" textAnchor="middle">{entry.label}</text>)}
         </svg></div>
