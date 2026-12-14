@@ -9,6 +9,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import LanguageModal from './components/LanguageModal';
 import NearbyPOI from './components/NearbyPOI';
 import PreviewPOI from './components/PreviewPOI';
+import { TourEntry } from '@/screen/TourScreen/TourEntry';
 
 export default function HomeScreen() {
   const { t } = useTranslation();
@@ -109,6 +110,9 @@ export default function HomeScreen() {
         currentLanguage={language}
         onSelectLanguage={(code) => setLanguage(code as any)}
       />
+      <View className="px-4">
+        <TourEntry resumeOnly />
+      </View>
 
       {/* SEARCH BAR & OVERLAY RESULTS */}
       <SearchPOI

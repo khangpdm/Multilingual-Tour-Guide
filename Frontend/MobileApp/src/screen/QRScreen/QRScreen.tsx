@@ -3,17 +3,26 @@ import { View, Text, Pressable, StatusBar } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 
 import { useApp } from '@/store/AppContext';
-import { fetchPOIByQR, qrToken } from '@/services/poiService';
+import { fetchOfflinePOIs, fetchPOIByQR, qrToken } from '@/services/poiService';
 import { ApiError } from '@/services/httpClient';
-import { loadOfflinePOIs } from '@/services/offlineService';
+import { getOfflinePackMetadata } from '@/services/offlinePackService';
 import { IconFlash, IconClose } from '@/components/Icons';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { useTour } from '@/store/TourContext';
+import { resumeTourPath } from '@/screen/TourScreen/TourEntry';
 
 type ScanState = 'idle' | 'scanning' | 'success' | 'invalid' | 'missing';
 
 export default function QRScanScreen() {
   const { t } = useTranslation();
-  const { openPOI, language, setPoiList } = useApp();
+  const { openPOI, language, setPoiList, activeTab, setActiveTab } = useApp();
+  const router = useRouter();
+  const { listen } = useTour();
+  const navigation = useRef({ listen, openPOI, router });
+  useEffect(() => {
+    navigation.current = { listen, openPOI, router };
+  }, [listen, openPOI, router]);
   const [permission, requestPermission] = useCameraPermissions();
   const [flash, setFlash] = useState(false);
   const [state, setState] = useState<ScanState>('idle');
@@ -64,7 +73,13 @@ export default function QRScanScreen() {
         const notFound = error instanceof ApiError && error.status === 404;
         if (!notFound) {
           try {
-            poi = (await loadOfflinePOIs()).find((item) => item.qrCode === token);
+            const packs = await getOfflinePackMetadata();
+            const localPois = await Promise.all(
+              Object.values(packs)
+                .filter((pack) => pack.languages?.[language])
+                .map((pack) => fetchOfflinePOIs(pack.zone_id, language))
+            );
+            poi = localPois.flat().find((item) => item.qrCode === token);
           } catch {}
         }
         if (!poi) {
@@ -81,15 +96,21 @@ export default function QRScanScreen() {
       setState('success');
 
       timerRef.current = setTimeout(() => {
-        openPOI(poi.id);
+        const actions = navigation.current;
+        if (actions.listen('qr', poi.id)) {
+          setActiveTab('home');
+          actions.router.push(resumeTourPath);
+        } else actions.openPOI(poi.id);
         timerRef.current = null;
         lockedRef.current = false;
         setState('idle');
         setScannedLabel('');
       }, 700);
     },
-    [openPOI, language, setPoiList]
+    [language, setPoiList, setActiveTab]
   );
+
+  if (activeTab !== 'scan') return null;
 
   if (!permission) {
     return (
@@ -169,7 +190,9 @@ export default function QRScanScreen() {
           facing="back"
           enableTorch={flash}
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={state === 'idle' ? handleBarcodeScanned : undefined}
+          onBarcodeScanned={
+            activeTab === 'scan' && state === 'idle' ? handleBarcodeScanned : undefined
+          }
         />
 
         {/* Lớp phủ nhẹ trên camera */}

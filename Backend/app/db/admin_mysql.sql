@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS analytics_events (
     language_code VARCHAR(10),
     trigger_source VARCHAR(30),
     audio_tier VARCHAR(20),
+    duration_ms INT UNSIGNED NULL,
     device_id CHAR(36) NOT NULL,
     occurred_at DATETIME(3) NOT NULL,
     received_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -192,6 +193,9 @@ CREATE TABLE IF NOT EXISTS offline_pack_releases (
     common_file_url VARCHAR(500),
     common_sha256 CHAR(64),
     common_size_bytes BIGINT UNSIGNED,
+    source_hash CHAR(64),
+    error TEXT,
+    poi_count INT NOT NULL DEFAULT 0,
 
     status VARCHAR(20) NOT NULL DEFAULT 'building',
 
@@ -261,6 +265,8 @@ CREATE TABLE IF NOT EXISTS offline_pack_languages (
     file_url VARCHAR(500),
     sha256 CHAR(64),
     size_bytes BIGINT UNSIGNED,
+    source_hash CHAR(64),
+    error TEXT,
 
     status VARCHAR(20) NOT NULL DEFAULT 'building',
     built_at DATETIME(3),
@@ -292,3 +298,24 @@ CREATE TABLE IF NOT EXISTS offline_pack_languages (
     CONSTRAINT chk_offline_pack_language_ready
         CHECK (status <> 'ready' OR (file_url IS NOT NULL AND built_at IS NOT NULL))
 ) ENGINE = InnoDB;
+CREATE TABLE IF NOT EXISTS guided_tours (
+    tour_id CHAR(36) PRIMARY KEY,
+    zone_id CHAR(36) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    poi_ids JSON NOT NULL,
+    details JSON NULL,
+    revision INT NOT NULL DEFAULT 1,
+    published_version INT NOT NULL DEFAULT 0,
+    published JSON NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    FOREIGN KEY (zone_id) REFERENCES zone(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS guided_tour_versions (
+    tour_id CHAR(36) NOT NULL,
+    version INT NOT NULL,
+    snapshot JSON NOT NULL,
+    published_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (tour_id, version),
+    FOREIGN KEY (tour_id) REFERENCES guided_tours(tour_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

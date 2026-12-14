@@ -16,6 +16,7 @@ from app.db.connection import database
 from app.modules.audio.storage import AUDIO_LIMIT, checked_mp3, store_audio_bytes
 from app.modules.pois.routes import editable_poi
 from app.schemas.base import Input
+from app.services.admin_tts import synthesize_edge_mp3, uses_direct_edge_tts
 
 router = APIRouter()
 
@@ -49,6 +50,8 @@ def task_public(record):
 
 
 def configured():
+    if uses_direct_edge_tts():
+        return None
     endpoint = settings.get("TTS_ENDPOINT", "")
     parts = urlsplit(endpoint)
     if not endpoint:
@@ -84,9 +87,13 @@ def execute_task(task_id, user):
         headers = {"Content-Type": "application/json", "Accept": "audio/mpeg"}
         if settings.get("TTS_API_KEY"):
             headers["Authorization"] = "Bearer " + settings["TTS_API_KEY"]
-        request = urllib.request.Request(configured(), data=json.dumps({"text": content["text"], "language": locale}).encode(), headers=headers, method="POST")
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=60) as response:
-            data = checked_mp3(response.read(AUDIO_LIMIT + 1))
+        endpoint = configured()
+        if endpoint is None:
+            data = checked_mp3(synthesize_edge_mp3(content["text"], locale, AUDIO_LIMIT))
+        else:
+            request = urllib.request.Request(endpoint, data=json.dumps({"text": content["text"], "language": locale}).encode(), headers=headers, method="POST")
+            with urllib.request.build_opener(NoRedirect).open(request, timeout=60) as response:
+                data = checked_mp3(response.read(AUDIO_LIMIT + 1))
         with mutation_lock, database.transaction():
             if task_record(task_id)["state"] != "PROCESSING":
                 return
