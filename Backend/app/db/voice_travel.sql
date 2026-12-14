@@ -196,7 +196,7 @@ CREATE TABLE zone (
 -- POI: trang thai chi co 'active' / 'inactive'
 -- ---------------------------------------------------------------------------
 CREATE TABLE poi (
-  administrative_address JSON NULL,
+    administrative_address JSON NULL,
     id CHAR(36) NOT NULL,
     zone_id CHAR(36) NOT NULL,
 
@@ -240,8 +240,8 @@ CREATE TABLE poi (
         REFERENCES users(id)
         ON DELETE RESTRICT,
 
-    CONSTRAINT chk_poi_radius
-        CONSTRAINT chk_poi_geofence_radius CHECK (radius BETWEEN 10 AND 500),
+    CONSTRAINT chk_poi_geofence_radius
+        CHECK (radius BETWEEN 10 AND 500),
 
     CONSTRAINT chk_poi_status
         CHECK (status IN ('active', 'inactive')),

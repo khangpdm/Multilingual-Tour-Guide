@@ -1,5 +1,8 @@
 import copy
 import json
+import os
+from pathlib import Path
+import re
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +17,22 @@ ADDRESS = dict(province_code='79', province_name='Thành phố Hồ Chí Minh', 
 
 
 class PoiAddressTests(unittest.TestCase):
+    def test_address_column_is_inside_each_create_statement(self):
+        for name in ('admin_mysql.sql', 'voice_travel.sql'):
+            schema = (Path(__file__).resolve().parents[1] / 'app' / 'db' / name).read_text(encoding='utf-8')
+            statement = re.search(r'CREATE TABLE(?: IF NOT EXISTS)? poi \(.*?;', schema, re.S).group()
+            self.assertIn('administrative_address JSON NULL', statement, name)
+
+    @unittest.skipUnless(os.getenv('RUN_MYSQL_TESTS') == '1', 'Opt in to MySQL SQL parsing checks')
+    def test_mysql_parses_fresh_install_schema_without_executing_it(self):
+        from app.db.connection import database
+        with database.connection() as connection, connection.cursor() as cursor:
+            for name in ('admin_mysql.sql', 'voice_travel.sql'):
+                schema = (Path(__file__).resolve().parents[1] / 'app' / 'db' / name).read_text(encoding='utf-8')
+                statement = re.search(r'CREATE TABLE(?: IF NOT EXISTS)? poi \(.*?;', schema, re.S).group()
+                cursor.execute('PREPARE poi_address_schema_check FROM %s', (statement,))
+                cursor.execute('DEALLOCATE PREPARE poi_address_schema_check')
+
     def test_address_validation_and_display(self):
         value = AdministrativeAddress(**ADDRESS)
         self.assertEqual(value.model_dump(), ADDRESS)
