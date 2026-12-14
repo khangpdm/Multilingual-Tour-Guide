@@ -58,6 +58,7 @@ export async function fetchOfflinePOIs(zoneId: string, language: string): Promis
     return {
       id: item.poi_id,
       zoneId: item.zone_id,
+      qrCode: item.qr_code,
       name: { [language]: content.name || item.name || item.poi_id },
       description: { [language]: content.text || '' },
       ttsScript: { [language]: content.text || '' },

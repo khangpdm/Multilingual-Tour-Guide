@@ -8,6 +8,11 @@ import { API_BASE_URL, httpGet } from './httpClient';
 export interface OfflineZone {
   zone_id: string;
   name: string;
+  release_id?: string;
+  version?: number;
+  poi_count?: number;
+  available_languages?: string[];
+  estimated_size_bytes?: number;
   map_region?: {
     bbox: number[];
     min_zoom: number;
@@ -104,6 +109,19 @@ async function saveMetadata(metadata: Record<string, OfflinePackMetadata>) {
 
 export async function getOfflinePackMetadata(): Promise<Record<string, OfflinePackMetadata>> {
   return loadMetadata();
+}
+
+export async function removeOfflinePack(zoneId: string): Promise<void> {
+  if (!/^[a-f0-9-]{36}$/.test(zoneId)) throw new Error('INVALID_ZONE');
+  const metadata = await loadMetadata();
+  const pack = metadata[zoneId];
+  if (!pack) return;
+  const root = new Directory(Paths.document, 'offline-packs');
+  const folder = new Directory(root, zoneId);
+  const expectedRoot = root.uri.replace(/\/+$/, '') + '/';
+  if (folder.uri.startsWith(expectedRoot) && folder.exists) folder.delete();
+  delete metadata[zoneId];
+  await saveMetadata(metadata);
 }
 
 export async function readOfflinePackManifests(zoneId: string, language: string) {

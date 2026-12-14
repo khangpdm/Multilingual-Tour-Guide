@@ -22,8 +22,8 @@ export default function LanguageModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable className="flex-1 justify-center bg-black/40 px-6" onPress={onClose}>
-        <View className="rounded-2xl bg-white p-4 shadow-xl">
-          <Text className="mb-3 text-lg font-bold text-gray-800">
+        <View className="rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900">
+          <Text className="mb-3 text-lg font-bold text-gray-800 dark:text-slate-100">
             {t('settings.selectLanguage')}
           </Text>
 
@@ -38,13 +38,19 @@ export default function LanguageModal({
                   onClose();
                 }}
                 className={`my-1 flex-row items-center justify-between rounded-xl p-3 ${
-                  isSelected ? 'border border-teal-500 bg-teal-50' : 'bg-gray-50'
+                  isSelected
+                    ? 'border border-teal-500 bg-teal-50 dark:bg-teal-950'
+                    : 'bg-gray-50 dark:bg-slate-800'
                 }`}
               >
                 <View className="flex-row items-center gap-3">
                   <Text className="text-xl">{item.flag}</Text>
                   <Text
-                    className={`font-semibold ${isSelected ? 'text-teal-700' : 'text-gray-700'}`}
+                    className={`font-semibold ${
+                      isSelected
+                        ? 'text-teal-700 dark:text-teal-300'
+                        : 'text-gray-700 dark:text-slate-200'
+                    }`}
                   >
                     {item.name}
                   </Text>

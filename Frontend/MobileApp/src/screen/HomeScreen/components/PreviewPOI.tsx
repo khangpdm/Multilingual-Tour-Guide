@@ -9,6 +9,7 @@ import { POI } from '@/services/poiService';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { getImageSource } from '@/utils/imageSource';
 
 interface PreviewPOIProps {
   selectedPOI: POI;
@@ -40,21 +41,24 @@ export default function PreviewPOI({
   );
 
   return (
-    <View className="absolute bottom-0 left-0 right-0 rounded-t-2xl border-t border-gray-100 bg-white shadow-2xl">
+    <View className="absolute bottom-0 left-0 right-0 rounded-t-2xl border-t border-gray-100 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-800">
       <View className="items-center pb-1 pt-2.5">
-        <View className="h-1 w-10 rounded-full bg-gray-300" />
+        <View className="h-1 w-10 rounded-full bg-gray-300 dark:bg-slate-600" />
       </View>
 
       <View className="flex-row gap-3 px-4 pb-4">
         <Image
-          source={{ uri: selectedPOI.coverImage }}
-          className="h-16 w-16 rounded-xl bg-gray-100"
+          source={getImageSource(selectedPOI.coverImage)}
+          className="h-16 w-16 rounded-xl bg-gray-100 dark:bg-slate-700"
         />
 
         <View className="flex-1">
           <View className="flex-row items-start justify-between">
             <View className="flex-1 pr-2">
-              <Text className="text-sm font-bold text-gray-800" numberOfLines={1}>
+              <Text
+                className="text-sm font-bold text-gray-800 dark:text-slate-100"
+                numberOfLines={1}
+              >
                 {poiName}
               </Text>
               <View
@@ -74,11 +78,11 @@ export default function PreviewPOI({
             </View>
 
             <TouchableOpacity onPress={onClose} className="p-1">
-              <IconClose size={16} color="#9CA3AF" />
+              <IconClose size={16} color="#94A3B8" />
             </TouchableOpacity>
           </View>
 
-          <Text className="mt-1 text-xs font-medium text-orange-500">
+          <Text className="mt-1 text-xs font-medium text-orange-500 dark:text-orange-400">
             {t('detail.distanceFromYou', { distance: distanceStr })}
           </Text>
         </View>
@@ -100,9 +104,11 @@ export default function PreviewPOI({
             onOpenPOI(selectedPOI.id);
             onClose();
           }}
-          className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border-2 border-teal-600 py-2.5 active:bg-teal-50"
+          className="flex-1 flex-row items-center justify-center gap-2 rounded-xl border-2 border-teal-600 py-2.5 active:bg-teal-50 dark:active:bg-teal-950"
         >
-          <Text className="text-sm font-semibold text-teal-600">{t('detail.viewDetails')}</Text>
+          <Text className="text-sm font-semibold text-teal-600 dark:text-teal-400">
+            {t('detail.viewDetails')}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>

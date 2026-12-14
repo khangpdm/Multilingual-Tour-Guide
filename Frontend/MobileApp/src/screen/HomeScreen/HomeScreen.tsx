@@ -71,31 +71,35 @@ export default function HomeScreen() {
   }, [homeSearch, language, pois]);
 
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1 bg-white dark:bg-slate-900">
       {/* HEADER */}
-      <View className="z-10 flex-row items-center justify-between bg-white px-4 pb-2.5 pt-3 shadow-sm">
+      <View className="z-10 flex-row items-center justify-between bg-white px-4 pb-2.5 pt-3 shadow-sm dark:bg-slate-900">
         <Text className="text-2xl font-extrabold tracking-tight text-teal-600">VietGuide</Text>
 
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => setLangModalVisible(true)}
-          className="flex-row items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1.5"
+          className="flex-row items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1.5 dark:bg-slate-700"
         >
           <Text>{currentLang.flag}</Text>
-          <Text className="text-xs font-semibold uppercase text-gray-700">{language}</Text>
+          <Text className="text-xs font-semibold uppercase text-gray-700 dark:text-slate-200">
+            {language}
+          </Text>
           <IconChevronDown size={12} color="#6B7280" />
         </TouchableOpacity>
       </View>
 
       {poiLoadError && (
-        <View className="bg-orange-50 px-4 py-3">
-          <Text className="text-sm text-orange-900">
+        <View className="bg-orange-50 px-4 py-3 dark:bg-orange-950">
+          <Text className="text-sm text-orange-900 dark:text-orange-200">
             {t('connection.unavailable', {
               defaultValue: 'Không kết nối được backend. Kiểm tra địa chỉ API và kết nối mạng.',
             })}
           </Text>
           <TouchableOpacity onPress={reloadPOIs} accessibilityRole="button">
-            <Text className="mt-2 font-semibold text-teal-700">{t('qr.retry')}</Text>
+            <Text className="mt-2 font-semibold text-teal-700 dark:text-teal-400">
+              {t('qr.retry')}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -128,7 +132,7 @@ export default function HomeScreen() {
 
         {!selectedPOI && (
           <NearbyPOI
-            nearbyPOIs={pois} //Commit theo yeu cau
+            nearbyPOIs={nearbyPOIs}
             language={language}
             userLat={userLat}
             userLng={userLng}

@@ -10,7 +10,7 @@ export default function SettingSectionTitle({
 }) {
   return (
     <Text
-      className={`mb-2 text-[11px] font-semibold tracking-wide text-[#8796ad] ${
+      className={`mb-2 text-[11px] font-semibold tracking-wide text-[#8796ad] dark:text-slate-400 ${
         withTopSpacing ? 'mt-4' : ''
       }`}
     >

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-
+import { getImageSource } from '@/utils/imageSource';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -58,10 +58,10 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
   if (!poi) {
     return (
       <View
-        className="absolute inset-0 z-50 flex-1 items-center justify-center bg-white px-4"
+        className="absolute inset-0 z-50 flex-1 items-center justify-center bg-white px-4 dark:bg-slate-950"
         style={{ paddingTop: insets.top }}
       >
-        <Text className="text-gray-700">{t('detail.notFound', { poiId })}</Text>
+        <Text className="text-gray-700 dark:text-slate-200">{t('detail.notFound', { poiId })}</Text>
 
         <TouchableOpacity onPress={onBack} className="mt-4 p-3">
           <Text className="text-teal-600">{t('detail.back')}</Text>
@@ -69,6 +69,8 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
       </View>
     );
   }
+
+  const hasCoverImage = typeof poi.coverImage === 'string' && poi.coverImage.trim().length > 0;
 
   const getName = () => {
     if (!poi.name) return t('detail.place');
@@ -155,10 +157,10 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
   };
 
   return (
-    <View className="absolute inset-0 z-50 flex-col overflow-hidden bg-slate-50">
-      <View className="relative h-72 shrink-0 bg-gray-200">
+    <View className="absolute inset-0 z-50 flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+      <View className="relative h-72 shrink-0 bg-gray-200 dark:bg-slate-800">
         <Image
-          source={{ uri: poi.coverImage }}
+          source={getImageSource(poi.coverImage)}
           accessibilityLabel={name}
           resizeMode="cover"
           className="h-full w-full"
@@ -210,7 +212,7 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 16 }}
       >
-        <View className="border-b border-gray-100 bg-white px-4 py-3">
+        <View className="border-b border-gray-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
           <Text className="text-sm font-semibold text-orange-500">
             {t('detail.distanceFromYou', { distance: formatDistance(distance) })}
           </Text>
@@ -219,11 +221,13 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
             <TouchableOpacity
               onPress={openMap}
               activeOpacity={0.7}
-              className="flex-row items-center gap-2 rounded-full border border-gray-200 px-3 py-2"
+              className="flex-row items-center gap-2 rounded-full border border-gray-200 px-3 py-2 dark:border-slate-700"
             >
-              <IconNavigation size={14} color="#4B5563" />
+              <IconNavigation size={14} color="#6B7280" />
 
-              <Text className="text-xs text-gray-600">{t('detail.openMap')}</Text>
+              <Text className="text-xs text-gray-600 dark:text-slate-300">
+                {t('detail.openMap')}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -231,15 +235,17 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
               activeOpacity={0.7}
               className={`flex-row items-center gap-2 rounded-full border px-3 py-2 ${
                 downloadStatus === 'done'
-                  ? 'border-teal-200 bg-teal-50'
-                  : 'border-gray-200 bg-white'
+                  ? 'border-teal-200 bg-teal-50 dark:border-teal-800 dark:bg-teal-950'
+                  : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900'
               }`}
             >
               <IconDownload size={14} color={downloadStatus === 'done' ? '#0F766E' : '#4B5563'} />
 
               <Text
                 className={`text-xs font-medium ${
-                  downloadStatus === 'done' ? 'text-teal-700' : 'text-gray-600'
+                  downloadStatus === 'done'
+                    ? 'text-teal-700 dark:text-teal-300'
+                    : 'text-gray-600 dark:text-slate-300'
                 }`}
               >
                 {downloadLabel}
@@ -249,7 +255,7 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
         </View>
 
         {/* Trình phát thuyết minh âm thanh */}
-        <View className="mx-4 mt-4 overflow-hidden rounded-2xl border border-gray-100">
+        <View className="mx-4 mt-4 overflow-hidden rounded-2xl border border-gray-100 dark:border-slate-800">
           <View className="bg-teal-700 p-4">
             <View className="mb-4 flex-row items-center gap-3">
               <View className="flex-1">
@@ -330,8 +336,8 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
             </View>
           </View>
 
-          <View className="bg-teal-50 px-4 py-2">
-            <Text className="text-center text-[10px] text-teal-600">
+          <View className="bg-teal-50 px-4 py-2 dark:bg-teal-950">
+            <Text className="text-center text-[10px] text-teal-600 dark:text-teal-300">
               {t('detail.playerDescription')}
             </Text>
           </View>
@@ -339,13 +345,15 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
 
         {/* Giới thiệu */}
         <View className="mt-5 px-4">
-          <Text className="mb-2 text-base font-bold text-gray-800">{t('detail.introduction')}</Text>
+          <Text className="mb-2 text-base font-bold text-gray-800 dark:text-slate-100">
+            {t('detail.introduction')}
+          </Text>
 
           {description ? (
             <>
               <Text
                 numberOfLines={expanded ? undefined : 4}
-                className="text-sm leading-6 text-gray-600"
+                className="text-sm leading-6 text-gray-600 dark:text-slate-300"
               >
                 {description}
               </Text>
@@ -355,14 +363,16 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
                 activeOpacity={0.7}
                 className="mt-2 self-start py-2"
               >
-                <Text className="text-sm font-semibold text-teal-600">
+                <Text className="text-sm font-semibold text-teal-600 dark:text-teal-400">
                   {expanded ? t('detail.collapse') : t('detail.readMore')}
                 </Text>
               </TouchableOpacity>
             </>
           ) : (
-            <View className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <Text className="text-sm text-amber-700">{t('detail.noDescription')}</Text>
+            <View className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950">
+              <Text className="text-sm text-amber-700 dark:text-amber-300">
+                {t('detail.noDescription')}
+              </Text>
             </View>
           )}
         </View>

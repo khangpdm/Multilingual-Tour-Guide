@@ -38,8 +38,8 @@ import { poiLabel } from './TourEntry';
 import { useTourCopy } from './tourCopy';
 import { useTourLocation } from './useTourLocation';
 
-const ink = '#133c35';
-const lime = '#d6f49c';
+const ink = '#0f766e';
+const lime = '#ccfbf1';
 type Catalog = Awaited<ReturnType<typeof loadTourCatalog>>;
 
 function Button({
@@ -61,10 +61,14 @@ function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl px-3 py-3 active:opacity-75 ${primary ? 'bg-[#d6f49c]' : 'border border-[#d7e2dc] bg-white'} ${disabled ? 'opacity-50' : ''}`}
+      className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl px-3 py-3 active:opacity-75 ${primary ? 'bg-teal-100' : 'border border-gray-200 bg-white'} ${disabled ? 'opacity-50' : ''}`}
     >
       {icon}
-      <Text className="shrink text-center text-[15px] font-bold text-[#133c35]">{label}</Text>
+      <Text
+        className={`shrink text-center text-[15px] font-bold ${primary ? 'text-teal-800' : 'text-gray-800'}`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -93,7 +97,7 @@ function Hero({
 }) {
   const [failedImage, setFailedImage] = useState<string>();
   return (
-    <View className="overflow-hidden rounded-[28px] bg-[#133c35]">
+    <View className="overflow-hidden rounded-[28px] bg-teal-700">
       {image && failedImage !== image ? (
         <Image
           source={{ uri: image }}
@@ -102,21 +106,21 @@ function Hero({
           className="h-48 w-full"
         />
       ) : (
-        <View className="h-32 justify-center overflow-hidden bg-[#28554a] pl-7">
-          <View className="absolute -right-9 -top-16 h-60 w-60 rounded-full border border-[#5b7d62]" />
-          <View className="absolute -right-3 -top-10 h-48 w-48 rounded-full border border-[#5b7d62]" />
+        <View className="h-32 justify-center overflow-hidden bg-teal-800 pl-7">
+          <View className="absolute -right-9 -top-16 h-60 w-60 rounded-full border border-teal-500/40" />
+          <View className="absolute -right-3 -top-10 h-48 w-48 rounded-full border border-teal-500/40" />
           <Footprints color={lime} size={42} strokeWidth={1.5} />
         </View>
       )}
       <View className="gap-2 px-5 pb-5 pt-4">
-        <Text className="text-sm font-bold text-[#d6f49c]">{zone}</Text>
+        <Text className="text-sm font-bold text-[#ccfbf1]">{zone}</Text>
         <Text
           accessibilityRole="header"
           className="text-[30px] font-extrabold leading-9 text-white"
         >
           {title}
         </Text>
-        {!!subtitle && <Text className="text-sm leading-5 text-[#c7dfd5]">{subtitle}</Text>}
+        {!!subtitle && <Text className="text-sm leading-5 text-[#ccfbf1]">{subtitle}</Text>}
       </View>
     </View>
   );
@@ -139,32 +143,32 @@ function StopList({
   const t = useTourCopy();
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="mb-1 text-xl font-extrabold text-[#133c35]">
+      <Text accessibilityRole="header" className="mb-1 text-xl font-extrabold text-gray-800">
         {t('itinerary')}
       </Text>
       {stops.map((stop, index) => (
         <View
           key={stop.id}
-          className={`min-h-[66px] flex-row items-center gap-3 rounded-2xl border px-3 py-2.5 ${current === stop.id ? 'border-[#99b477] bg-[#eff7e1]' : 'border-[#e0e8e2] bg-white'}`}
+          className={`min-h-[66px] flex-row items-center gap-3 rounded-2xl border px-3 py-2.5 ${current === stop.id ? 'border-[#5eead4] bg-[#f0fdfa]' : 'border-[#e5e7eb] bg-white'}`}
         >
           <View
-            className={`h-9 w-9 items-center justify-center rounded-full ${current === stop.id ? 'bg-[#d6f49c]' : 'bg-[#edf3ef]'}`}
+            className={`h-9 w-9 items-center justify-center rounded-full ${current === stop.id ? 'bg-[#0d9488]' : 'bg-[#f3f4f6]'}`}
           >
             {outcomes[stop.id] === 'heard' ? (
-              <Check size={18} color={ink} />
+              <Check size={18} color="#0f766e" />
             ) : (
-              <Text className="font-bold text-[#133c35]">{index + 1}</Text>
+              <Text className="font-bold text-[#1f2937]">{index + 1}</Text>
             )}
           </View>
           <View className="flex-1">
-            <Text className="text-[15px] font-bold text-[#133c35]">
+            <Text className="text-[15px] font-bold text-[#1f2937]">
               {poiLabel(stop.name, language) || t('stop', { number: index + 1 })}
             </Text>
             {!!notes[stop.id] && (
-              <Text className="mt-1 text-sm leading-5 text-[#52665e]">{notes[stop.id]}</Text>
+              <Text className="mt-1 text-sm leading-5 text-[#6b7280]">{notes[stop.id]}</Text>
             )}
             {!!outcomes[stop.id] && (
-              <Text className="mt-0.5 text-xs text-[#52665e]">
+              <Text className="mt-0.5 text-xs text-[#6b7280]">
                 {t(outcomes[stop.id] === 'heard' ? 'heard' : 'skipped')}
               </Text>
             )}
@@ -174,7 +178,7 @@ function StopList({
               accessibilityRole="button"
               accessibilityLabel={`${t('replay')} ${poiLabel(stop.name, language)}`}
               onPress={() => replay(stop.id)}
-              className="h-11 w-11 items-center justify-center rounded-full bg-[#edf3ef]"
+              className="h-11 w-11 items-center justify-center rounded-full bg-[#f3f4f6]"
             >
               {isPlaying && playingPOIId === stop.id ? (
                 <Pause size={19} color={ink} />
@@ -373,8 +377,8 @@ export default function TourScreen() {
         );
 
   return (
-    <SafeAreaView className="flex-1 bg-[#f5f8f3]">
-      <View className="min-h-[57px] flex-row items-center gap-3 border-b border-[#e0e8e2] px-4">
+    <SafeAreaView className="flex-1 bg-[#f9fafb]">
+      <View className="min-h-[57px] flex-row items-center gap-3 border-b border-[#e5e7eb] px-4">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('back')}
@@ -388,7 +392,7 @@ export default function TourScreen() {
         >
           <ArrowLeft size={21} color={ink} />
         </Pressable>
-        <Text className="flex-1 text-lg font-extrabold text-[#133c35]" numberOfLines={1}>
+        <Text className="flex-1 text-lg font-extrabold text-[#1f2937]" numberOfLines={1}>
           {title}
         </Text>
         {inWalk && (
@@ -397,7 +401,7 @@ export default function TourScreen() {
             onPress={() => setView('catalog')}
             className="min-h-[44px] justify-center px-2"
           >
-            <Text className="font-bold text-[#305a41]">{t('browse')}</Text>
+            <Text className="font-bold text-[#0f766e]">{t('browse')}</Text>
           </Pressable>
         )}
       </View>
@@ -430,14 +434,14 @@ export default function TourScreen() {
                         : tourSummary(item)
                     }
                   />
-                  <View className="absolute bottom-4 right-4 h-9 w-9 items-center justify-center rounded-full bg-[#d6f49c]">
-                    <ChevronRight color={ink} size={21} />
+                  <View className="absolute bottom-4 right-4 h-9 w-9 items-center justify-center rounded-full bg-[#0d9488]">
+                    <ChevronRight color="#ffffff" size={21} />
                   </View>
                 </Pressable>
               );
             })}
             {!catalog.tours.length && (
-              <Text className="py-6 text-center text-base font-semibold text-[#52665e]">
+              <Text className="py-6 text-center text-base font-semibold text-[#6b7280]">
                 {t('noTours')}
               </Text>
             )}
@@ -456,7 +460,7 @@ export default function TourScreen() {
               subtitle={tourSummary(detail)}
             />
             {!!detail.description && (
-              <Text className="px-1 text-[16px] leading-6 text-[#3d574e]">
+              <Text className="px-1 text-[16px] leading-6 text-[#4b5563]">
                 {detail.description}
               </Text>
             )}
@@ -476,9 +480,9 @@ export default function TourScreen() {
 
         {inWalk && current && (
           <>
-            <View className="gap-3 rounded-[28px] bg-[#133c35] px-5 pb-5 pt-5">
+            <View className="gap-3 rounded-[28px] bg-teal-800 px-5 pb-5 pt-5">
               <View className="flex-row items-center justify-between gap-2">
-                <Text className="shrink text-sm font-bold text-[#d6f49c]">
+                <Text className="shrink text-sm font-bold text-[#ccfbf1]">
                   {t(finished ? 'finished' : tour.playing ? 'listening' : 'next')}
                 </Text>
                 <Text className="text-sm font-bold text-white">
@@ -488,10 +492,10 @@ export default function TourScreen() {
               <View
                 accessibilityRole="progressbar"
                 accessibilityValue={{ min: 0, max: current.stops.length, now: count }}
-                className="h-2 overflow-hidden rounded-full bg-[#436c5e]"
+                className="h-2 overflow-hidden rounded-full bg-[#115e59]"
               >
                 <View
-                  className="h-full rounded-full bg-[#d6f49c]"
+                  className="h-full rounded-full bg-[#5eead4]"
                   style={{ width: `${(count / current.stops.length) * 100}%` }}
                 />
               </View>
@@ -503,9 +507,9 @@ export default function TourScreen() {
               </Text>
               {next ? (
                 <>
-                  <Text className="text-sm leading-5 text-[#c7dfd5]">{gpsHint}</Text>
+                  <Text className="text-sm leading-5 text-[#ccfbf1]">{gpsHint}</Text>
                   {(tour.playing || playingPOIId === next.id) && !tour.loading && (
-                    <View className="h-1 overflow-hidden rounded-full bg-[#436c5e]">
+                    <View className="h-1 overflow-hidden rounded-full bg-[#115e59]">
                       <View
                         className="h-full rounded-full bg-white"
                         style={{ width: `${Math.max(0, Math.min(100, playerProgress))}%` }}
@@ -513,7 +517,7 @@ export default function TourScreen() {
                     </View>
                   )}
                   {current.locale && current.locale !== language && (
-                    <Text className="text-xs text-[#d6f49c]">
+                    <Text className="text-xs text-[#ccfbf1]">
                       {t('fallback', {
                         language:
                           current.locale === 'en'
@@ -526,7 +530,7 @@ export default function TourScreen() {
                   )}
                 </>
               ) : (
-                <Text className="text-sm text-[#c7dfd5]">
+                <Text className="text-sm text-[#ccfbf1]">
                   {t('heard')}{' '}
                   {Object.values(current.outcomes).filter((value) => value === 'heard').length} ·{' '}
                   {t('skipped')}{' '}
@@ -538,7 +542,7 @@ export default function TourScreen() {
               <Image
                 source={{ uri: next.coverImage }}
                 resizeMode="cover"
-                className="h-40 w-full rounded-[22px] bg-[#e3ece4]"
+                className="h-40 w-full rounded-[22px] bg-[#f3f4f6]"
               />
             )}
             {tour.audioError && next && (
@@ -546,21 +550,21 @@ export default function TourScreen() {
                 <Notice>{t('audioError')}</Notice>
                 <Text
                   selectable
-                  className="rounded-2xl bg-white px-4 py-3 text-[15px] leading-6 text-[#133c35]"
+                  className="rounded-2xl bg-white px-4 py-3 text-[15px] leading-6 text-[#1f2937]"
                 >
                   {poiLabel(next.ttsScript, language)}
                 </Text>
               </View>
             )}
             {tour.undoId && (
-              <View className="flex-row items-center justify-between gap-2 rounded-2xl bg-[#e7efd9] px-4">
-                <Text className="flex-1 text-[#133c35]">{t('skippedNotice')}</Text>
+              <View className="flex-row items-center justify-between gap-2 rounded-2xl bg-[#f0fdfa] px-4">
+                <Text className="flex-1 text-[#1f2937]">{t('skippedNotice')}</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={tour.undo}
                   className="min-h-[48px] justify-center"
                 >
-                  <Text className="font-bold text-[#133c35]">{t('undo')}</Text>
+                  <Text className="font-bold text-[#1f2937]">{t('undo')}</Text>
                 </Pressable>
               </View>
             )}
@@ -593,7 +597,7 @@ export default function TourScreen() {
         )}
       </ScrollView>
       {detail && (
-        <View className="border-t border-[#dce6dd] px-4 pb-2 pt-3">
+        <View className="border-t border-[#e5e7eb] px-4 pb-2 pt-3">
           <Button
             primary
             disabled={working || !tour.ready}
@@ -606,7 +610,7 @@ export default function TourScreen() {
         </View>
       )}
       {inWalk && next && (
-        <View className="gap-2 border-t border-[#dce6dd] px-4 pb-2 pt-3">
+        <View className="gap-2 border-t border-[#e5e7eb] px-4 pb-2 pt-3">
           <Button
             primary
             disabled={tour.loading}
@@ -652,7 +656,7 @@ export default function TourScreen() {
         </View>
       )}
       {finished && (
-        <View className="border-t border-[#dce6dd] px-4 pb-2 pt-3">
+        <View className="border-t border-[#e5e7eb] px-4 pb-2 pt-3">
           <Button
             primary
             label={t('browse')}

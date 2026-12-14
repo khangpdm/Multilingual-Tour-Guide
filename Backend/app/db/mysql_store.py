@@ -356,20 +356,71 @@ class MySQLDatabase:
             self._ensure_column(cur, "offline_pack_releases", "source_hash", "CHAR(64) NULL")
             self._ensure_column(cur, "offline_pack_releases", "error", "TEXT NULL")
             self._ensure_column(cur, "offline_pack_releases", "poi_count", "INT NOT NULL DEFAULT 0")
+
+            # Offline Pack
+            self._ensure_column(cur, "offline_pack_languages", "source_hash", "CHAR(64) NULL")
+            self._ensure_column(cur, "offline_pack_languages", "error", "TEXT NULL")
+
+            # Guided Tours / Geofence
             self._ensure_column(cur, "offline_pack_releases", "cdn_base_url", "VARCHAR(500) NULL")
             self._ensure_column(cur, "offline_pack_releases", "audio_fallback_counts", "TEXT NULL")
+            
+            # Cấp các quyền mới cho local_admin và các role trong database.
+            cur.execute("SELECT id FROM roles WHERE id='local_admin'")
+            new_local_role = not cur.fetchone()
+            if new_local_role:
+                cur.execute(
+                    "INSERT INTO roles (id,name,level,is_system) "
+                    "VALUES ('local_admin','Local database editor',2,TRUE)"
+                )
+
             for permission in PERMISSIONS:
-                cur.execute("INSERT IGNORE INTO permissions (id,domain) VALUES (%s,%s)", (permission, permission.split(".")[0]))
-            for role_id, name, level in (("poi_manager", "Quản lý điểm tham quan", 1), ("admin", "Quản trị viên", 2)):
-                cur.execute("INSERT IGNORE INTO roles (id,name,level,is_system) VALUES (%s,%s,%s,TRUE)", (role_id, name, level))
+                cur.execute(
+                    "INSERT IGNORE INTO permissions (id,domain) VALUES (%s,%s)",
+                    (permission, permission.split(".")[0]),
+                )
+                if permission not in MANAGEMENT_PERMISSIONS and (
+                    new_local_role or cur.rowcount == 1
+                ):
+                    cur.execute(
+                        "INSERT IGNORE INTO role_permissions (role_id,permission_id) "
+                        "VALUES ('local_admin',%s)",
+                        (permission,),
+                    )
+
+            cur.execute(
+                "INSERT IGNORE INTO role_permissions (role_id,permission_id) "
+                "SELECT role_id,'offline_pack.manage' FROM role_permissions "
+                "WHERE permission_id='offline.manage'"
+            )
+
+            for role_id, name, level in (
+                ("poi_manager", "Quản lý điểm tham quan", 1),
+                ("admin", "Quản trị viên", 2),
+            ):
+                cur.execute(
+                    "INSERT IGNORE INTO roles (id,name,level,is_system) "
+                    "VALUES (%s,%s,%s,TRUE)",
+                    (role_id, name, level),
+                )
                 cur.execute("SELECT is_system FROM roles WHERE id=%s", (role_id,))
                 role = cur.fetchone()
                 if not role or not role["is_system"]:
-                    raise RuntimeError(f"The reserved {role_id} role conflicts with an existing custom role.")
+                    raise RuntimeError(
+                        f"The reserved {role_id} role conflicts with an existing custom role."
+                    )
+
                 for permission in PERMISSIONS:
-                    if permission in MANAGEMENT_PERMISSIONS or (level == 1 and permission != "tour.manage" and permission.split(".")[0] not in {"poi", "audio", "offline"}):
+                    if permission in MANAGEMENT_PERMISSIONS:
                         continue
-                    cur.execute("INSERT IGNORE INTO role_permissions (role_id,permission_id) VALUES (%s,%s)", (role_id, permission))
+                    if level == 1 and permission != "tour.manage":
+                        domain = permission.split(".")[0]
+                        if domain not in {"poi", "audio", "offline", "offline_pack"}:
+                            continue
+                    cur.execute("INSERT IGNORE INTO role_permissions (role_id,permission_id) "
+                        "VALUES (%s,%s)",
+                        (role_id, permission),
+                    )
             cur.execute("SELECT level,is_system FROM roles WHERE id='super_admin'")
             existing_super = cur.fetchone()
             if existing_super and (existing_super["level"] != 3 or not existing_super["is_system"]):

@@ -1,25 +1,19 @@
 import { IconDownload, IconFlash, IconTrash, IconWifi } from '@/components/Icons';
 import { useApp } from '@/store/AppContext';
 import {
-  fetchOfflineReleases,
-  installOffline,
-  listOfflineInstalls,
-  removeOffline,
-  type OfflineInstall,
-  type OfflineRelease,
-} from '@/services/offlineService';
-import {
   fetchOfflineManifest,
   fetchOfflineZones,
   downloadOfflinePack,
   getOfflinePackMetadata,
+  removeOfflinePack,
   type OfflinePackManifest,
   type OfflinePackMetadata,
   type OfflineZone,
   type OfflineDownloadProgress,
 } from '@/services/offlinePackService';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import {
   ActivityIndicator,
   Alert,
@@ -42,42 +36,9 @@ export default function DownloadScreen() {
   const { t } = useTranslation();
   const { wifiOnly, reloadPOIs } = useApp();
 
-  const [releases, setReleases] = useState<OfflineRelease[]>([]);
-  const [installed, setInstalled] = useState<OfflineInstall[]>([]);
-  const [busy, setBusy] = useState('');
-  const [legacyProgress, setLegacyProgress] = useState(0);
+  const [installedPacks, setInstalledPacks] = useState<Record<string, OfflinePackMetadata>>({});
   const [loadError, setLoadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const mounted = useRef(false);
-
-  useEffect(() => {
-    mounted.current = true;
-    let closed = false;
-
-    void listOfflineInstalls()
-      .then((items) => {
-        if (!closed) setInstalled(items);
-      })
-      .catch(() => {
-        if (!closed) setLoadError(true);
-      });
-
-    void fetchOfflineReleases()
-      .then((items) => {
-        if (!closed) {
-          setReleases(items);
-          setLoadError(false);
-        }
-      })
-      .catch(() => {
-        if (!closed) setLoadError(true);
-      });
-
-    return () => {
-      closed = true;
-      mounted.current = false;
-    };
-  }, [refresh]);
   const [zones, setZones] = useState<OfflineZone[]>([]);
   const [selectedZoneId, setSelectedZoneId] = useState('');
   const [languages, setLanguages] = useState(['vi']);
@@ -85,17 +46,35 @@ export default function DownloadScreen() {
   const [loadingZones, setLoadingZones] = useState(true);
   const [error, setError] = useState('');
   const [errorKey, setErrorKey] = useState('');
-  const [metadata, setMetadata] = useState<Record<string, OfflinePackMetadata>>({});
   const [progress, setProgress] = useState<Record<string, OfflineDownloadProgress>>({});
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  useEffect(() => {
+    let active = true;
+    getOfflinePackMetadata()
+      .then((items) => {
+        if (active) {
+          setInstalledPacks(items);
+          setLoadError(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refresh]);
   const selectionKey = `${selectedZoneId}:${languages.join(',')}`;
   const manifestMatchesSelection =
     manifest?.zone_id === selectedZoneId &&
+    manifest.language_shards.length === languages.length &&
     manifest.language_shards.every((shard) => languages.includes(shard.language_code));
   const loadingManifest = Boolean(
     selectedZoneId && languages.length > 0 && !manifestMatchesSelection && errorKey !== selectionKey
   );
+  const selectedZone = zones.find((zone) => zone.zone_id === selectedZoneId);
+  const selectableLanguages = selectedZone?.available_languages ?? [];
 
   useEffect(() => {
     let active = true;
@@ -103,6 +82,13 @@ export default function DownloadScreen() {
       .then((result) => {
         if (!active) return;
         setZones(result);
+        const available = result[0]?.available_languages ?? [];
+        if (available.length)
+          setLanguages((current) =>
+            current.every((language) => available.includes(language))
+              ? current
+              : [available.includes('vi') ? 'vi' : available[0]]
+          );
         setSelectedZoneId((current) => current || result[0]?.zone_id || '');
         setError('');
       })
@@ -143,67 +129,19 @@ export default function DownloadScreen() {
     };
   }, [languages, selectedZoneId, selectionKey]);
 
-  useEffect(() => {
-    getOfflinePackMetadata()
-      .then(setMetadata)
-      .catch((reason: unknown) => setDownloadError(errorMessage(reason)));
-  }, []);
-
-  async function downloadResource(release: OfflineRelease, locale: string) {
-    const key = `${release.id}:${locale}`;
-
-    setBusy(key);
-    setLegacyProgress(0);
-
-    try {
-      await installOffline(release, locale, wifiOnly, (value) => {
-        if (mounted.current) setLegacyProgress(value);
-      });
-
-      reloadPOIs();
-
-      if (mounted.current) {
-        setRefresh((value) => value + 1);
-      }
-    } catch (error) {
-      if (mounted.current) {
-        Alert.alert(
-          t('download.title'),
-          error instanceof Error && error.message === 'OFFLINE_WIFI_REQUIRED'
-            ? t('offline.wifiRequired')
-            : t('offline.failed')
-        );
-      }
-    } finally {
-      if (mounted.current) setBusy('');
-    }
-  }
-
-  function removeResource(install: OfflineInstall) {
-    Alert.alert(t('offline.removeTitle'), install.zoneName, [
+  function removePack(pack: OfflinePackMetadata, zoneName: string) {
+    Alert.alert(t('offline.removeTitle'), zoneName, [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('common.confirm'),
         style: 'destructive',
         onPress: () => {
-          void (async () => {
-            setBusy(install.key);
-
-            try {
-              await removeOffline(install.key);
+          void removeOfflinePack(pack.zone_id)
+            .then(() => {
               reloadPOIs();
-
-              if (mounted.current) {
-                setRefresh((value) => value + 1);
-              }
-            } catch {
-              if (mounted.current) {
-                Alert.alert(t('download.title'), t('offline.failed'));
-              }
-            } finally {
-              if (mounted.current) setBusy('');
-            }
-          })();
+              setRefresh((value) => value + 1);
+            })
+            .catch(() => Alert.alert(t('download.title'), t('offline.failed')));
         },
       },
     ]);
@@ -214,7 +152,9 @@ export default function DownloadScreen() {
         ? current.length === 1
           ? current
           : current.filter((item) => item !== language)
-        : [...current, language]
+        : current.length >= 3
+          ? current
+          : [...current, language]
     );
   };
 
@@ -224,10 +164,13 @@ export default function DownloadScreen() {
     setDownloadError('');
     setProgress({});
     try {
+      if (wifiOnly && (await getNetworkStateAsync()).type !== NetworkStateType.WIFI) {
+        throw new Error('OFFLINE_WIFI_REQUIRED');
+      }
       const saved = await downloadOfflinePack(manifest, languages, (part, value) => {
         setProgress((current) => ({ ...current, [part]: value }));
       });
-      setMetadata((current) => ({ ...current, [saved.zone_id]: saved }));
+      setInstalledPacks((current) => ({ ...current, [saved.zone_id]: saved }));
       reloadPOIs();
     } catch (reason: unknown) {
       setDownloadError(errorMessage(reason));
@@ -236,7 +179,14 @@ export default function DownloadScreen() {
     }
   };
 
-  const offlineResourceBytes = installed.reduce((total, item) => total + item.bytes, 0);
+  const installed = Object.values(installedPacks);
+  const offlineResourceBytes = installed.reduce(
+    (total, item) =>
+      total +
+      item.common.size_bytes +
+      Object.values(item.languages).reduce((sum, shard) => sum + shard.size_bytes, 0),
+    0
+  );
   return (
     <View className="flex-1 bg-slate-50">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-6">
@@ -291,7 +241,16 @@ export default function DownloadScreen() {
             zones.map((zone) => (
               <Pressable
                 key={zone.zone_id}
-                onPress={() => setSelectedZoneId(zone.zone_id)}
+                onPress={() => {
+                  setSelectedZoneId(zone.zone_id);
+                  const available = zone.available_languages ?? [];
+                  if (
+                    available.length &&
+                    languages.some((language) => !available.includes(language))
+                  ) {
+                    setLanguages([available.includes('vi') ? 'vi' : available[0]]);
+                  }
+                }}
                 className={`mb-2 rounded-2xl border p-4 ${
                   selectedZoneId === zone.zone_id
                     ? 'border-teal-500 bg-teal-50'
@@ -308,7 +267,7 @@ export default function DownloadScreen() {
             Ngôn ngữ
           </Text>
           <View className="flex-row flex-wrap gap-2">
-            {['vi', 'en', 'fr', 'ja', 'ko', 'zh'].map((language) => (
+            {selectableLanguages.map((language) => (
               <Pressable
                 key={language}
                 onPress={() => toggleLanguage(language)}
@@ -328,6 +287,16 @@ export default function DownloadScreen() {
               </Pressable>
             ))}
           </View>
+          {selectedZone && !selectableLanguages.length ? (
+            <Text className="mt-2 text-xs text-orange-700">
+              Zone này chưa có language shard đã build và sẵn sàng.
+            </Text>
+          ) : null}
+          {languages.length >= 3 ? (
+            <Text className="mt-2 text-xs text-slate-500">
+              Tối đa 3 ngôn ngữ trong một lần đồng bộ.
+            </Text>
+          ) : null}
 
           {loadingManifest ? (
             <ActivityIndicator className="mt-6" color="#0d9488" />
@@ -378,12 +347,12 @@ export default function DownloadScreen() {
                   </View>
                 </View>
               ))}
-              {metadata[manifest.zone_id]?.release_id === manifest.release_id &&
-              metadata[manifest.zone_id].status === 'ready' ? (
+              {installedPacks[manifest.zone_id]?.release_id === manifest.release_id &&
+              installedPacks[manifest.zone_id].status === 'ready' ? (
                 <Text className="mt-4 text-[12px] font-semibold text-teal-700">
-                  Đã lưu Offline Pack v{metadata[manifest.zone_id].version}
+                  Đã lưu Offline Pack v{installedPacks[manifest.zone_id].version}
                 </Text>
-              ) : metadata[manifest.zone_id]?.release_id === manifest.release_id ? (
+              ) : installedPacks[manifest.zone_id]?.release_id === manifest.release_id ? (
                 <Text className="mt-4 text-[12px] font-semibold text-amber-700">
                   Common Pack đã lưu; một hoặc nhiều Language Shard chưa hoàn tất.
                 </Text>
@@ -392,9 +361,10 @@ export default function DownloadScreen() {
           ) : null}
         </View>
 
-        {/* Offline Resource - hệ thống tải dữ liệu cũ từ develop */}
-        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4">
-          <Text className="text-base font-extrabold text-slate-900">{t('offline.published')}</Text>
+        <View className="mx-4 mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+          <Text className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+            {t('offline.published')}
+          </Text>
 
           <Text className="mt-2 text-sm text-teal-700">
             {t('offline.saved', {
@@ -407,10 +377,12 @@ export default function DownloadScreen() {
 
           <Pressable
             onPress={() => setRefresh((value) => value + 1)}
-            disabled={!!busy}
+            disabled={downloading}
             accessibilityRole="button"
           >
-            <Text className="mt-3 font-semibold text-teal-700">{t('offline.refresh')}</Text>
+            <Text className="mt-3 font-semibold text-teal-700 dark:text-teal-300">
+              {t('offline.refresh')}
+            </Text>
           </Pressable>
         </View>
 
@@ -422,97 +394,50 @@ export default function DownloadScreen() {
           <Text className="mx-4 mt-3 text-sm text-orange-800">{t('connection.unavailable')}</Text>
         ) : null}
 
-        {/* Các Offline Resource đã cài */}
         <View className="px-4">
-          {installed.map((install) => (
-            <View
-              key={install.key}
-              className="mb-3 mt-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4"
-            >
-              <View className="flex-1">
-                <Text className="font-bold text-slate-800">
-                  {install.zoneName} · v{install.version}
-                </Text>
-
-                <Text className="mt-1 text-sm text-teal-700">
-                  {install.language.toUpperCase()} + EN · {t('offline.ready')}
-                </Text>
-              </View>
-
-              <Pressable
-                disabled={!!busy}
-                onPress={() => removeResource(install)}
-                accessibilityLabel={t('offline.removeTitle')}
-                accessibilityRole="button"
-                className="p-3"
-              >
-                <IconTrash size={20} color="#dc2626" />
-              </Pressable>
-            </View>
-          ))}
-
-          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600">
+          <Text className="mb-3 mt-4 text-sm font-bold uppercase text-slate-600 dark:text-slate-300">
             {t('offline.published')}
           </Text>
-
-          {!releases.length && !loadError ? (
-            <Text className="text-sm text-slate-500">{t('offline.empty')}</Text>
-          ) : null}
-
-          {releases.map((release) => (
-            <View
-              key={release.id}
-              className="mb-4 rounded-2xl border border-slate-200 bg-white p-4"
-            >
-              <Text className="text-base font-bold text-slate-800">
-                {release.zone_name} · v{release.version}
-              </Text>
-
-              <Text className="mt-1 text-sm text-slate-500">
-                {t('download.points', { count: release.poi_count })}
-              </Text>
-
-              {release.languages.map((part) => {
-                const key = `${release.id}:${part.language_code}`;
-                const exists = installed.some((item) => item.key === key);
-                const isBusy = busy === key;
-
-                return (
-                  <View
-                    key={key}
-                    className="mt-3 flex-row items-center justify-between border-t border-slate-100 pt-3"
-                  >
-                    <Text className="font-semibold text-slate-700">
-                      {part.language_code.toUpperCase()}
-                    </Text>
-
-                    <Pressable
-                      disabled={!!busy || exists || Platform.OS === 'web'}
-                      onPress={() => {
-                        void downloadResource(release, part.language_code);
-                      }}
-                      accessibilityRole="button"
-                      className={`flex-row items-center gap-2 rounded-xl px-4 py-3 ${
-                        exists || busy ? 'bg-slate-100' : 'bg-teal-600'
-                      }`}
-                    >
-                      <IconDownload size={16} color={exists || busy ? '#475569' : '#ffffff'} />
-
-                      <Text
-                        className={exists || busy ? 'text-slate-600' : 'font-semibold text-white'}
-                      >
-                        {isBusy
-                          ? `${legacyProgress}%`
-                          : exists
-                            ? t('offline.ready')
-                            : t('offline.download')}
-                      </Text>
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
+          {!installed.length && (
+            <Text className="text-sm text-slate-500 dark:text-slate-400">{t('offline.empty')}</Text>
+          )}
+          {installed.map((pack) => {
+            const zoneName =
+              zones.find((item) => item.zone_id === pack.zone_id)?.name || pack.zone_id;
+            const shardBytes = Object.values(pack.languages).reduce(
+              (sum, shard) => sum + shard.size_bytes,
+              0
+            );
+            return (
+              <View
+                key={pack.zone_id}
+                className="mb-3 flex-row items-center justify-between rounded-2xl border border-teal-200 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950"
+              >
+                <View className="flex-1">
+                  <Text className="font-bold text-slate-800 dark:text-slate-100">
+                    {zoneName} · v{pack.version}
+                  </Text>
+                  <Text className="mt-1 text-sm text-teal-700 dark:text-teal-300">
+                    {Object.keys(pack.languages)
+                      .map((code) => code.toUpperCase())
+                      .join(', ')}{' '}
+                    · {sizeLabel(pack.common.size_bytes + shardBytes)}
+                  </Text>
+                  <Text className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {pack.status === 'ready' ? t('offline.ready') : 'Có shard chưa hoàn tất'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => removePack(pack, zoneName)}
+                  accessibilityLabel={t('offline.removeTitle')}
+                  accessibilityRole="button"
+                  className="p-3"
+                >
+                  <IconTrash size={20} color="#dc2626" />
+                </Pressable>
+              </View>
+            );
+          })}
         </View>
       </ScrollView>
     </View>

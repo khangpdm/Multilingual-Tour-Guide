@@ -26,13 +26,27 @@ function LanguageOption({
     <Pressable
       onPress={() => onPress(item.code)}
       className={`h-[38px] flex-1 justify-center rounded-[10px] border px-[11px] ${
-        selected ? 'border-[#0aa99d] bg-[#effcfb]' : 'border-[#edf0f4] bg-[#f8fafc]'
+        selected
+          ? 'border-[#0aa99d] bg-[#effcfb] dark:bg-[#123b3b]'
+          : 'border-[#edf0f4] bg-[#f8fafc] dark:border-slate-600 dark:bg-slate-700'
       }`}
     >
       <View className="flex-row items-center gap-[9px]">
-        <Text className="text-[10px] font-bold text-[#102d4f]">{item.label}</Text>
-        <Text className="text-[11px] text-[#102d4f]">{item.name}</Text>
-        {selected && <IconCheck size={14} color="#0aa99d" />}
+        <Text
+          className={`text-[10px] font-bold ${
+            selected ? 'text-[#102d4f] dark:text-teal-300' : 'text-[#102d4f] dark:text-slate-200'
+          }`}
+        >
+          {item.label}
+        </Text>
+        <Text
+          className={`text-[11px] ${
+            selected ? 'text-[#102d4f] dark:text-teal-300' : 'text-[#102d4f] dark:text-slate-200'
+          }`}
+        >
+          {item.name}
+        </Text>
+        {selected && <IconCheck size={14} color="#2DD4BF" />}
       </View>
     </Pressable>
   );
@@ -47,8 +61,11 @@ export default function LanguageSettings({
 }) {
   const { t } = useTranslation();
   return (
-    <View className="rounded-2xl bg-white p-3 shadow-sm">
-      <Text className="mb-2 text-[10px] text-[#8796ad]">{t('settings.languageDescription')}</Text>
+    <View className="rounded-2xl bg-white p-3 shadow-sm dark:bg-slate-800">
+      <Text className="mb-2 text-[10px] text-[#8796ad] dark:text-slate-400">
+        {t('settings.languageDescription')}
+      </Text>
+
       <View className="gap-[6px]">
         {[languages.slice(0, 2), languages.slice(2, 4), languages.slice(4, 6)].map((row, index) => (
           <View key={index} className="flex-row gap-[6px]">
