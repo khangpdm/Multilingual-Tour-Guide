@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000')
+  (__DEV__ ? (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000') : '')
 ).replace(/\/+$/, '');
 
 export class ApiError extends Error {
@@ -22,6 +22,12 @@ export function assetUrl(value?: string | null): string {
 }
 
 async function request<T>(endpoint: string, body?: unknown): Promise<T> {
+  if (!API_BASE_URL || (!__DEV__ && !/^https:\/\//i.test(API_BASE_URL))) {
+    throw new ApiError(
+      0,
+      'Bản cài chưa có EXPO_PUBLIC_API_URL HTTPS hợp lệ. Vui lòng cấu hình và build lại ứng dụng.'
+    );
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {

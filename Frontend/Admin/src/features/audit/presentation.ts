@@ -13,7 +13,6 @@ export const auditActions: Record<string, string> = {
   'language.create': 'Thêm ngôn ngữ', 'language.update': 'Cập nhật ngôn ngữ',
   'system.geofence_update': 'Thay đổi bán kính nhận diện chung',
   'offline.build': 'Tạo gói offline', 'offline.publish': 'Phát hành gói offline',
-  'offline.build': 'Tạo gói offline', 'offline.publish': 'Phát hành gói offline',
   'offline_pack.release.create': 'Tạo release Offline Pack',
   'offline_pack.release.build_common': 'Build Common Pack',
   'offline_pack.release.build_language': 'Build language shard',

@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.state import mutation_lock
 from app.core.utils import fail, get_record, now, update_record
 from app.modules.media.storage import IMAGE_LIMIT, asset_path, checked_image, store_bytes
+from app.modules.media.remote import download_image
 from app.modules.pois.routes import editable_poi, poi_public
 from app.modules.pois.versioning import expected_version
 from app.db.connection import database
@@ -26,6 +27,10 @@ class ImageOrder(Input):
     cover_image: str | None = None
 
 
+class ImageLink(Input):
+    url: str = Field(min_length=1, max_length=4096)
+
+
 @router.get("/admin/assets/{filename}")
 def asset(filename: str, user=Depends(require("poi.view"))):
     return FileResponse(asset_path("/admin/assets/" + filename, missing_status=404), headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"})
@@ -37,12 +42,26 @@ async def upload_image(poi_id: str, file: UploadFile = File(...), version=Depend
         data = checked_image(await file.read(IMAGE_LIMIT + 1))
     finally:
         await file.close()
+    return add_poi_image(poi_id, data, version, user)
+
+
+def add_poi_image(poi_id, data, version, user):
     with mutation_lock, database.transaction():
         poi = editable_poi(poi_id, version)
         if len(poi.get("images", [])) >= 10:
             fail(422, "IMAGE_LIMIT", "At most 10 images per POI.")
         url, _ = store_bytes(data, "jpg")
         return poi_public(update_record("pois", poi_id, {"images": [*poi.get("images", []), url], "cover_image": poi.get("cover_image") or url, "last_modified_by": user["user_id"]}, user, "poi.image_add"))
+
+
+@router.post("/admin/pois/{poi_id}/images/from-url")
+def import_image(poi_id: str, body: ImageLink, version=Depends(expected_version), user=Depends(require("poi.edit"))):
+    with mutation_lock, database.transaction():
+        poi = editable_poi(poi_id, version)
+        if len(poi.get("images", [])) >= 10:
+            fail(422, "IMAGE_LIMIT", "At most 10 images per POI.")
+    # Release the DB lock during download, then recheck version and capacity before saving.
+    return add_poi_image(poi_id, download_image(body.url.strip()), version, user)
 
 
 @router.put("/admin/pois/{poi_id}/images")

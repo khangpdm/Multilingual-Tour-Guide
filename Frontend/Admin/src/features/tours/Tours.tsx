@@ -1,11 +1,15 @@
+import { AdminSelect } from '../../shared/AdminSelect'
 import { useEffect, useState, type FormEvent } from 'react'
+import { DetailDialog } from '../../shared/DetailDialog'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, MapPin, Plus, Route, X } from 'lucide-react'
+import { MapPin, Plus, Route, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { useConfirmation } from '../../shared/notifications'
 import { dateLabel, poiName, stamp, uid, useAdmin } from '../../admin/store'
 import type { Itinerary, Poi, Tour } from '../../admin/types'
 import { CrudDialog, Empty, Field, Heading, usePagination } from '../../shared/ui'
 import { TourMap } from './TourMap'
+import '../places/poi-editor.css'
 import './tours.css'
 
 function differs(a: Itinerary, b: Itinerary) {
@@ -50,7 +54,7 @@ export function Tours({ id }: { id?: string }) {
     </Heading>
     <section className="panel zone-directory">
       <div className="tour-filters"><input className="select-control" aria-label="Tìm tour" placeholder="Tìm theo tên tour…" value={query} onChange={e => setQuery(e.target.value)} />
-        <select className="select-control" aria-label="Lọc theo khu vực" value={zone} onChange={e => setZone(e.target.value)}><option value="">Tất cả khu vực</option>{data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}</select>
+        <AdminSelect className="select-control" aria-label="Lọc theo khu vực" value={zone} onValueChange={selectedValue => setZone(selectedValue)}><option value="">Tất cả khu vực</option>{data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}</AdminSelect>
       </div>
       {filtered.length ? <div className="table-wrap zone-table"><table><thead><tr><th>Tour</th><th>Khu vực</th><th>Điểm dừng</th><th>Trạng thái</th><th>Cập nhật</th><th>Thao tác</th></tr></thead>
         <tbody>{pagination.rows.map(tour => <tr key={tour.tour_id}>
@@ -63,7 +67,7 @@ export function Tours({ id }: { id?: string }) {
         </tr>)}</tbody></table></div> : <Empty text={data.tours.length ? 'Không tìm thấy tour phù hợp.' : 'Chưa có tour.'} />}
       {filtered.length > 20 && pagination.controls}
     </section>
-    {id && <CrudDialog title={id === 'new' ? 'Tạo tour' : selected?.name || 'Chi tiết tour'} size="wide" onClose={close}>
+    {id && <CrudDialog title={id === 'new' ? 'Tạo tour' : selected?.name || 'Chi tiết tour'} size="wide" className="tour-editor-dialog" onClose={close}>
       {id === 'new' && !can('tour.manage') ? <Empty text="Bạn không có quyền tạo tour." /> :
         id !== 'new' && !selected ? <Empty text="Không tìm thấy tour." /> : <TourEditor key={id} original={selected} initialZone={zone} />}
     </CrudDialog>}
@@ -71,6 +75,7 @@ export function Tours({ id }: { id?: string }) {
 }
 
 function TourEditor({ original, initialZone }: { original?: Tour; initialZone: string }) {
+  const confirmAction = useConfirmation()
   const { data, can, busy, mutate, mode, user } = useAdmin()
   const navigate = useNavigate()
   const zones = data.zones.filter(z => z.is_active)
@@ -159,7 +164,7 @@ function TourEditor({ original, initialZone }: { original?: Tour; initialZone: s
     } catch (reason) { setError((reason as Error).message) }
   }
   async function withdraw() {
-    if (!original || !window.confirm('Thu hồi bản phát hành của tour này? Bản nháp sẽ được giữ lại.')) return
+    if (!original || !await confirmAction('Thu hồi bản phát hành của tour này? Bản nháp sẽ được giữ lại.')) return
     const after = { ...original, published: null, revision: original.revision + 1, updated_at: stamp() }
     try {
       await mutate({ permission: 'tour.publish', action: 'tour.withdraw', target: original.tour_id, version: revision, before: original, after,
@@ -174,32 +179,32 @@ function TourEditor({ original, initialZone }: { original?: Tour; initialZone: s
         : original && <small>Lưu trên máy chủ lúc {dateLabel(original.updated_at)}</small>}</div>
       {original?.published && <span className="status-badge badge-ready">v{original.published_version}</span>}
     </div>}
-    <fieldset disabled={busy || !editable || !!stale}>
-      <div className="form-grid"><Field label="Tên tour"><input required maxLength={100} placeholder="Ví dụ: Dấu ấn Sài Gòn" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field>
-        <Field label="Khu vực"><select required aria-label="Khu vực" value={draft.zone_id} onChange={e => {
-          if (draft.poi_ids.length && !window.confirm('Đổi khu vực sẽ xóa các điểm dừng đang chọn. Tiếp tục?')) return
-          setDraft({ ...draft, zone_id: e.target.value, poi_ids: [], stop_notes: {} }); setQuery(''); setError('')
-        }}><option value="">Chọn khu vực</option>{data.zones.filter(z => z.is_active || z.zone_id === draft.zone_id).map(z => <option value={z.zone_id} key={z.zone_id} disabled={!z.is_active}>{z.name}{z.is_active ? '' : ' (đã tắt)'}</option>)}</select></Field>
+    {!original && <div className="editor-intro"><span className="editor-intro-icon"><Route size={22} /></span><div><h3>Thiết kế một hành trình</h3><p>Đặt tên, chọn khu vực và sắp xếp các điểm dừng theo thứ tự tham quan.</p></div></div>}
+    <fieldset className="editor-section" disabled={busy || !editable || !!stale}>
+      <div className="editor-section-heading"><span>01</span><div><h3>Thông tin hành trình</h3><p>Khách sẽ thấy các thông tin này khi mở tour.</p></div></div>
+      <div className="form-grid"><Field label="Tên tour *"><input required maxLength={100} placeholder="Ví dụ: Dấu ấn Sài Gòn" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field>
+        <Field label="Khu vực"><AdminSelect required aria-label="Khu vực" value={draft.zone_id} onValueChange={async selectedValue => {
+          const zoneId = selectedValue
+          if (draft.poi_ids.length && !await confirmAction('Đổi khu vực sẽ xóa các điểm dừng đang chọn. Tiếp tục?')) return
+          setDraft({ ...draft, zone_id: zoneId, poi_ids: [], stop_notes: {} }); setQuery(''); setError('')
+        }}><option value="">Chọn khu vực</option>{data.zones.filter(z => z.is_active || z.zone_id === draft.zone_id).map(z => <option value={z.zone_id} key={z.zone_id} disabled={!z.is_active}>{z.name}{z.is_active ? '' : ' (đã tắt)'}</option>)}</AdminSelect></Field>
       </div>
-      <details className="tour-extra">
-        <summary>Thời lượng, mô tả và tên theo ngôn ngữ</summary>
-        <div className="form-grid">
-          <Field label="Thời lượng dự kiến (phút)"><input type="number" min={1} max={1440} value={draft.duration_minutes ?? ''} onChange={e => setDraft({ ...draft, duration_minutes: e.target.value ? Number(e.target.value) : null })} /></Field>
-          {data.languages.filter(language => language.is_active).map(language =>
-            <Field key={language.code} label={'Tên tour · ' + language.name}><input maxLength={100} value={draft.names?.[language.code] ?? ''} onChange={e => setDraft({ ...draft, names: { ...draft.names, [language.code]: e.target.value } })} /></Field>
-          )}
-        </div>
-        <Field label="Mô tả"><textarea rows={3} maxLength={1000} value={draft.description ?? ''} onChange={e => setDraft({ ...draft, description: e.target.value })} /></Field>
-      </details>
+      <div className="tour-description-grid"><Field label="Mô tả ngắn"><textarea rows={3} maxLength={1000} placeholder="Điểm đặc biệt của hành trình này…" value={draft.description ?? ''} onChange={e => setDraft({ ...draft, description: e.target.value })} /></Field>
+        <Field label="Thời lượng dự kiến (phút)"><input type="number" min={1} max={1440} placeholder="Ví dụ: 90" value={draft.duration_minutes ?? ''} onChange={e => setDraft({ ...draft, duration_minutes: e.target.value ? Number(e.target.value) : null })} /><small>Không bắt buộc. Bao gồm thời gian tham quan và di chuyển.</small></Field></div>
+      <DetailDialog title="Tên tour theo ngôn ngữ" actionLabel="Bổ sung bản dịch" size="wide" keepMounted closeLabel="Xong" className="tour-extra">
+        <div className="form-grid">{data.languages.filter(language => language.is_active).map(language =>
+          <Field key={language.code} label={'Tên tour · ' + language.native_name}><input maxLength={100} value={draft.names?.[language.code] ?? ''} onChange={e => setDraft({ ...draft, names: { ...draft.names, [language.code]: e.target.value } })} /></Field>
+        )}</div>
+      </DetailDialog>
     </fieldset>
     <div className="tour-editor-columns">
-      <section className="tour-sequence">
+      <section className="tour-sequence editor-section"><div className="editor-section-heading"><span>02</span><div><h3>Lộ trình tham quan</h3><p>Thêm điểm dừng rồi kéo thả hoặc chọn số thứ tự để sắp xếp.</p></div></div>
       {editable && draft.zone_id && <section className="tour-picker"><Field label="Thêm điểm dừng"><input disabled={busy || !!stale} type="search" placeholder="Tìm địa điểm trong khu vực…" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} /></Field>
         <ul>{available.map(poi => <li key={poi.poi_id}><button disabled={busy || !!stale} type="button" onClick={() => { setDraft({ ...draft, poi_ids: [...draft.poi_ids, poi.poi_id] }); setError('') }}><MapPin size={15} aria-hidden="true" /><span>{stopName(poi)}</span><Plus size={16} aria-hidden="true" /></button></li>)}</ul>
         {!available.length && <small>{eligible.length === 0 ? 'Khu vực chưa có địa điểm đang hoạt động.' : query ? 'Không tìm thấy địa điểm phù hợp.' : 'Đã chọn tất cả địa điểm trong khu vực.'}</small>}
       </section>}
     <h3>Thứ tự tham quan <span>{draft.poi_ids.length}</span></h3>
-      {!draft.poi_ids.length && <Empty text="Chưa chọn điểm dừng." />}
+      {!draft.poi_ids.length && <Empty text={draft.zone_id ? 'Tìm địa điểm phía trên và bấm + để thêm vào hành trình.' : 'Chọn khu vực ở bước 1 để xem các điểm dừng khả dụng.'} />}
       <ol>{draft.poi_ids.map((id, i) => { const poi = poiById.get(id); const name = stopName(poi)
         const issue = stopIssue(poi, draft.zone_id)
         return <li key={id} draggable={editable && !busy && !stale} className={dragged === i ? 'tour-dragging' : ''}
@@ -208,11 +213,7 @@ function TourEditor({ original, initialZone }: { original?: Tour; initialZone: s
           onDrop={event => { if (dragged !== null) { event.preventDefault(); reorder(dragged, i); setDragged(null) } }}
           onDragEnd={() => setDragged(null)}><div className="tour-stop-row">
           <div className="tour-stop-name"><strong>{name}</strong>{issue && <small className="tour-stop-issue">{issue}</small>}</div>
-          {editable && <div className="tour-order-actions">{[
-            { label: 'Đưa lên', icon: ArrowUp, disabled: i === 0, click: () => reorder(i, i - 1) },
-            { label: 'Đưa xuống', icon: ArrowDown, disabled: i === draft.poi_ids.length-1, click: () => reorder(i, i + 1) },
-            { label: 'Bỏ điểm', icon: X, disabled: false, click: () => removeStop(id) },
-          ].map(({ label, icon: Icon, disabled, click }) => <button type="button" className="secondary-button" key={label} title={label} aria-label={label + ' ' + name} disabled={disabled || busy || !!stale} onClick={click}><Icon size={16} /></button>)}</div>}
+          {editable && <div className="tour-order-actions"><AdminSelect aria-label={'Thứ tự của ' + name} value={i} disabled={busy || !!stale} onValueChange={value => reorder(i, Number(value))}>{draft.poi_ids.map((_, index) => <option key={index} value={index}>Vị trí {index + 1}</option>)}</AdminSelect><button type="button" className="secondary-button" title="Bỏ điểm" aria-label={'Bỏ điểm ' + name} disabled={busy || !!stale} onClick={() => removeStop(id)}><X size={16} /></button></div>}
         </div>
         {(editable || draft.stop_notes?.[id]) && <input className="tour-note" aria-label={'Ghi chú cho ' + name} placeholder="Ghi chú cho khách tại điểm này" maxLength={300} disabled={busy || !!stale || !editable}
           value={draft.stop_notes?.[id] ?? ''} onChange={e => setDraft({ ...draft, stop_notes: { ...draft.stop_notes, [id]: e.target.value } })} />}
@@ -221,13 +222,13 @@ function TourEditor({ original, initialZone }: { original?: Tour; initialZone: s
     </section>
     <TourMap ids={draft.poi_ids} pois={data.pois} />
     </div>
-    {original?.published && <details><summary>Bản đang phát hành · v{original.published_version}</summary><p>{original.published.name} · {data.zones.find(z => z.zone_id === original.published?.zone_id)?.name}</p><ol>{original.published.poi_ids.map(id => <li key={id}>{stopName(poiById.get(id))}</li>)}</ol></details>}
+    {original?.published && <DetailDialog title="Bản đang phát hành" actionLabel="Xem bản phát hành" detail={`Phiên bản ${original.published_version}`}><p>{original.published.name} · {data.zones.find(z => z.zone_id === original.published?.zone_id)?.name}</p><ol>{original.published.poi_ids.map(id => <li key={id}>{stopName(poiById.get(id))}</li>)}</ol></DetailDialog>}
     {stale && <p role="alert" className="admin-error">Tour đã thay đổi. Đóng và mở lại để xem phiên bản mới.</p>}
     {error && <p role="alert" className="admin-error">{error}</p>}
-    <div className="admin-actions">
+    <footer className="editor-save-bar"><div><strong>{draft.poi_ids.length} điểm dừng{draft.duration_minutes ? ` · ${draft.duration_minutes} phút` : ''}</strong><small>{publishReady ? 'Đủ điều kiện phát hành. Khách sẽ thấy tour trên ứng dụng.' : 'Có thể lưu nháp. Phát hành cần ít nhất 2 điểm có đủ audio tiếng Anh.'}</small></div>
       {editable && <button className="secondary-button" type="submit" disabled={!ready || busy || !!stale}>Lưu nháp</button>}
       {can('tour.publish') && <button className="primary-button" type="submit" value="publish" disabled={!publishReady || busy || !!stale}>Phát hành tour</button>}
       {original?.published && can('tour.publish') && <button className="text-button" type="button" disabled={busy || !!stale} onClick={() => void withdraw()}>Thu hồi</button>}
-    </div>
+    </footer>
   </form>
 }

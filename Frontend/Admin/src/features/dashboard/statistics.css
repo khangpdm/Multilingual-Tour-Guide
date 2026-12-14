@@ -70,7 +70,6 @@
   from { opacity: 0; transform: scale(.86) rotate(-18deg); }
 }
 .stat-data { font-size: 11px; margin-top: 15px; color: #738591; }
-.stat-data summary { cursor: pointer; }
 .stat-data table { width: 100%; margin-top: 12px; border-collapse: collapse; }
 .stat-data td, .stat-data th { padding: 9px; text-align: left; border-bottom: 1px solid var(--border); }
 .stat-bottom { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }

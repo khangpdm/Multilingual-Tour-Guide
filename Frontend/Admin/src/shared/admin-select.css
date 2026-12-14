@@ -1,0 +1,20 @@
+.admin-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; max-width: 100%; min-height: 42px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.field > .admin-select-trigger { width: 100%; min-height: 46px; }
+.admin-select-trigger:focus-visible, .admin-select-trigger[data-popup-open] { outline: 2px solid var(--focus); outline-offset: 2px; border-color: var(--primary); }
+.admin-select-trigger:disabled { opacity: .6; cursor: not-allowed; }
+.admin-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-select-value[data-placeholder] { color: var(--muted-foreground); }
+.admin-select-icon { display: inline-flex; flex-shrink: 0; margin-left: auto; }
+.admin-select-positioner { z-index: 120; width: var(--anchor-width); max-width: calc(100vw - 24px); }
+.admin-select-positioner[data-anchor-hidden] { visibility: hidden; }
+.admin-select-popup { max-height: min(320px, var(--available-height, 320px)); overflow-y: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); color: var(--foreground); box-shadow: 0 12px 26px rgb(20 55 52 / 18%); scrollbar-width: thin; }
+.admin-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 10px; border-radius: 7px; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; outline: none; }
+.admin-select-option[data-highlighted], .admin-select-option[data-selected] { background: var(--primary-soft); color: var(--primary-dark); }
+.admin-select-option[data-selected] { font-weight: 650; }
+.admin-select-option[data-highlighted]:not([data-selected]) { box-shadow: inset 0 0 0 1px var(--border); }
+.admin-select-option[data-disabled] { opacity: .45; cursor: not-allowed; }
+.admin-select-check { flex-shrink: 0; display: inline-flex; }
+.admin-select-empty { padding: 12px; color: var(--muted-foreground); font-size: 12px; }
+.dark .admin-select-option[data-highlighted], .dark .admin-select-option[data-selected] { color: var(--foreground); }
+.stat-heading .admin-select-trigger { font-size: 11px; }
+.pagination .admin-select-trigger { width: auto; }

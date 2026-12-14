@@ -1,6 +1,12 @@
 import re
 
 MESSAGES = {
+    "Use a public HTTP or HTTPS image link on port 80 or 443.": "Nhập link ảnh công khai bắt đầu bằng http:// hoặc https://, dùng cổng 80 hoặc 443.",
+    "Image links must not point to private or local addresses.": "Link ảnh phải trỏ tới website công khai, không dùng địa chỉ nội bộ hoặc localhost.",
+    "The image link redirects too many times.": "Link chuyển hướng quá nhiều lần. Hãy dùng link ảnh trực tiếp.",
+    "Cannot download this image. Check the link or upload a file.": "Máy chủ không tải được ảnh từ link này. Hãy kiểm tra link hoặc tải ảnh từ máy.",
+    "Use a direct JPG, PNG or WebP image link.": "Link phải trỏ trực tiếp tới ảnh JPG, PNG hoặc WebP.",
+    "Image download timed out. Try again or upload a file.": "Tải ảnh quá lâu. Hãy thử lại hoặc tải ảnh từ máy.",
     "Record already exists or conflicts with related data.": "Dữ liệu đã tồn tại hoặc xung đột với dữ liệu liên quan.",
     "Choose an Admin role.": "Vui lòng chọn một vai trò quản trị hợp lệ.",
     "You cannot manage a role at or above your level.": "Bạn không được quản lý vai trò ngang cấp hoặc cao hơn.",

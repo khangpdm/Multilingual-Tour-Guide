@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { AdminSelect } from './AdminSelect'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useAdmin } from '../admin/store'
 import { apiBase, apiFetch, responseError } from '../admin/api'
@@ -25,16 +26,26 @@ function isDialogBackdrop(event: MouseEvent<HTMLDialogElement>) {
   const bounds = event.currentTarget.getBoundingClientRect()
   return event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom
 }
-export function CrudDialog({ title, children, onClose, size = 'default' }: { title: string; children: ReactNode; onClose: () => void; size?: 'default' | 'wide' }) {
+export function CrudDialog({ title, children, onClose, size = 'default', open = true, initialFocus, className }: {
+  title: string
+  children: ReactNode
+  onClose: () => void
+  size?: 'default' | 'wide'
+  open?: boolean
+  initialFocus?: RefObject<HTMLElement | null>
+  className?: string
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropPressed = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!open) return
     const previous = document.activeElement as HTMLElement | null
     const notifications = document.getElementById('admin-notifications')
     const parent = notifications?.parentElement
     const element = dialog.current
     element?.showModal()
     if (notifications) element?.appendChild(notifications)
+    initialFocus?.current?.focus()
     return () => {
       element?.close()
       if (notifications?.parentElement === element && notifications) {
@@ -43,8 +54,8 @@ export function CrudDialog({ title, children, onClose, size = 'default' }: { tit
       }
       previous?.focus()
     }
-  }, [])
-  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => {
+  }, [open, initialFocus])
+  return <dialog ref={dialog} className={`crud-dialog native-dialog${size === 'wide' ? ' dialog-wide' : ''}${className ? ` ${className}` : ''}`} onPointerDown={event => { backdropPressed.current = event.button === 0 && isDialogBackdrop(event) }} onPointerCancel={() => { backdropPressed.current = false }} onClick={event => { const dismiss = backdropPressed.current && isDialogBackdrop(event); backdropPressed.current = false; if (dismiss) onClose() }} onCancel={event => {
     // File inputs also emit a bubbling `cancel` event when their picker is dismissed.
     // Only treat a cancel targeted at the dialog itself (e.g. Escape) as a close request.
     if (event.target !== event.currentTarget) return
@@ -58,7 +69,7 @@ export function usePagination<T>(items: T[]) {
   const [pageSize, setPageSize] = useState(20)
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
   const current = Math.min(page, totalPages)
-  return { rows: items.slice((current - 1) * pageSize, current * pageSize), controls: <div className="pagination"><span>{items.length} kết quả</span><select aria-label="Số dòng mỗi trang" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1) }}>{[20, 50, 100].map(size => <option key={size} value={size}>{size} dòng</option>)}</select><button className="secondary-button" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>{current}/{totalPages}</span><button className="secondary-button" disabled={current === totalPages} onClick={() => setPage(current + 1)}>Sau</button></div> }
+  return { rows: items.slice((current - 1) * pageSize, current * pageSize), controls: <div className="pagination"><span>{items.length} kết quả</span><AdminSelect aria-label="Số dòng mỗi trang" value={pageSize} onValueChange={selectedValue => { setPageSize(Number(selectedValue)); setPage(1) }}>{[20, 50, 100].map(size => <option key={size} value={size}>{size} dòng</option>)}</AdminSelect><button className="secondary-button" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>{current}/{totalPages}</span><button className="secondary-button" disabled={current === totalPages} onClick={() => setPage(current + 1)}>Sau</button></div> }
 }
 export function saveBlob(blob: Blob, filename: string) { const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }
 export function downloadCsv(filename: string, rows: (string | number)[][]) {

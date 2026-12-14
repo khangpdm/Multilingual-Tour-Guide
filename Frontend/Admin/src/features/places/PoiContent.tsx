@@ -1,15 +1,24 @@
+import { AdminSelect } from '../../shared/AdminSelect'
 import { toast } from 'sonner'
+import { DetailDialog } from '../../shared/DetailDialog'
+import { useConfirmation } from '../../shared/notifications'
 import { useEffect, useState, type FormEvent } from 'react'
 import { assetUrl } from '../../admin/api'
 import { emptyContent, stamp, useAdmin } from '../../admin/store'
 import type { Content, Poi } from '../../admin/types'
 import { Field, Notice, Status } from '../../shared/ui'
-import { VietnamAddressFields } from './VietnamAddressFields'
 
-export function ContentFields({ value, onChange }: { value: Content; onChange: (value: Content) => void }) {
+export function ContentFields({ value, onChange, hideAddress = false, hideName = false }: { value: Content; onChange: (value: Content) => void; hideAddress?: boolean; hideName?: boolean }) {
+  if (hideName && hideAddress) return <>
+    <div className="poi-copy-grid">
+      <Field label="Kịch bản thuyết minh *"><textarea required rows={7} maxLength={5000} placeholder="Nội dung tiếng Anh được dùng để tạo audio…" value={value.text} onChange={event => onChange({ ...value, text: event.target.value })} /><small>{value.text.length}/5.000 ký tự</small></Field>
+      <Field label="Mô tả ngắn"><textarea rows={7} maxLength={5000} placeholder="Tóm tắt điểm nổi bật để hiển thị trên thẻ địa điểm (không bắt buộc)." value={value.description || ''} onChange={event => onChange({ ...value, description: event.target.value })} /></Field>
+    </div>
+    <DetailDialog title="Bài giới thiệu chi tiết" actionLabel={value.introduction ? 'Chỉnh sửa' : 'Bổ sung'} detail="Không bắt buộc · Hiển thị trên trang chi tiết địa điểm" size="wide" keepMounted closeLabel="Xong"><Field label="Bài giới thiệu trên trang chi tiết"><textarea rows={9} maxLength={20000} value={value.introduction || ''} onChange={event => onChange({ ...value, introduction: event.target.value })} /></Field></DetailDialog>
+  </>
   return <>
-    <Field label="Tên địa điểm"><input required maxLength={200} value={value.name} onChange={event => onChange({ ...value, name: event.target.value })} /></Field>
-    <VietnamAddressFields value={value.address || null} onChange={address => onChange({ ...value, address })} />
+    {!hideName && <Field label="Tên địa điểm"><input required maxLength={200} value={value.name} onChange={event => onChange({ ...value, name: event.target.value })} /></Field>}
+    {!hideAddress && <Field label="Địa chỉ theo ngôn ngữ"><input maxLength={500} value={value.address || ''} onChange={event => onChange({ ...value, address: event.target.value })} /></Field>}
     <Field label="Mô tả ngắn trên thẻ địa điểm"><textarea rows={3} maxLength={5000} value={value.description || ''} onChange={event => onChange({ ...value, description: event.target.value })} /></Field>
     <Field label="Bài giới thiệu trên trang chi tiết"><textarea rows={7} maxLength={20000} value={value.introduction || ''} onChange={event => onChange({ ...value, introduction: event.target.value })} /></Field>
     <Field label="Kịch bản thuyết minh"><textarea required rows={7} maxLength={5000} value={value.text} onChange={event => onChange({ ...value, text: event.target.value })} /></Field>
@@ -17,6 +26,7 @@ export function ContentFields({ value, onChange }: { value: Content; onChange: (
 }
 
 export function PoiContentEditor({ poi }: { poi: Poi }) {
+  const confirmAction = useConfirmation()
   const { data, can, mutate, busy, mode, capabilities } = useAdmin()
   const [locale, setLocale] = useState('en')
   const [draft, setDraft] = useState<Content>(poi.content.en || emptyContent())
@@ -57,17 +67,18 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
     try {
       if (dirty) throw new Error('Lưu nội dung trước khi tạo audio.')
       const replace = current?.audio_source === 'UPLOADED'
-      if (replace && !window.confirm(`Audio ${locale.toUpperCase()} hiện là file đã tải lên. Bạn có muốn thay bằng audio tạo tự động không?`)) return
+      if (replace && !await confirmAction(`Audio ${locale.toUpperCase()} hiện là file đã tải lên. Bạn có muốn thay bằng audio tạo tự động không?`)) return
       const result = await mutate<{ tasks_created: string[]; skipped: { locale: string; reason: string }[] }>({ permission: 'audio.trigger_regenerate', path: `/admin/pois/${poi.poi_id}/audio/regenerate`, body: { locales: [locale], replace_uploaded_audio: replace }, action: 'audio.regenerate', target: poi.poi_id, demo: state => state })
       toast.success(`Đã xếp hàng ${result?.tasks_created.length || 0} tác vụ. ${result?.skipped.map(item => `${item.locale}: ${item.reason}`).join('; ') || ''}`)
     } catch (error) { toast.error((error as Error).message) }
   }
   return <div className="admin-form">
     {poi.status === 'archived' && <Notice>POI đang lưu trữ. Bạn có thể bổ sung nội dung tiếng Anh để khôi phục dữ liệu cũ; audio chỉ được tạo sau khi khôi phục.</Notice>}
-    {dirty && baseVersion !== poi.content_version && <Notice>POI đã thay đổi. So sánh dữ liệu trước khi tải lại.<details><summary>Xem khác biệt</summary><pre>{JSON.stringify({ local: draft, server: current }, null, 2)}</pre></details><button type="button" className="secondary-button" onClick={() => { if (window.confirm('Bỏ nội dung chưa lưu và dùng bản mới?')) setDirty(false) }}>Dùng bản mới</button></Notice>}
-    <Field label="Ngôn ngữ biên tập"><select value={locale} onChange={event => { if (dirty && !window.confirm('Bỏ nội dung chưa lưu để đổi ngôn ngữ?')) return; setDirty(false); setLocale(event.target.value); }}>{data.languages.map(language => <option key={language.code} value={language.code}>{language.native_name}{language.is_active ? '' : ' (đã tắt)'}</option>)}</select></Field>
+    {dirty && baseVersion !== poi.content_version && <div className="admin-form"><Notice>POI đã thay đổi. So sánh dữ liệu trước khi tải lại.</Notice><DetailDialog title="Khác biệt giữa hai bản" actionLabel="So sánh" size="wide"><pre>{JSON.stringify({ local: draft, server: current }, null, 2)}</pre></DetailDialog><button type="button" className="secondary-button" onClick={async () => { if (await confirmAction('Bỏ nội dung chưa lưu và dùng bản mới?')) setDirty(false) }}>Dùng bản mới</button></div>}
+    <Field label="Ngôn ngữ biên tập"><AdminSelect value={locale} onValueChange={async selectedValue => { const nextLocale = selectedValue; if (dirty && !await confirmAction('Bỏ nội dung chưa lưu để đổi ngôn ngữ?')) return; setDirty(false); setLocale(nextLocale); }}>{data.languages.map(language => <option key={language.code} value={language.code}>{language.native_name}{language.is_active ? '' : ' (đã tắt)'}</option>)}</AdminSelect></Field>
     
-    <form onSubmit={save}><fieldset disabled={!editable || busy}><ContentFields value={draft} onChange={value => { setDraft(value); setDirty(true) }} />{editable && <button className="primary-button">Lưu nội dung {locale.toUpperCase()}{dirty ? ' *' : ''}</button>}</fieldset></form>
+    {locale === 'en' && <Notice>Địa chỉ: {poi.content.en?.address || 'Chưa có'}. Chỉnh vị trí và địa chỉ tại tab Thông tin.</Notice>}
+    <form onSubmit={save}><fieldset disabled={!editable || busy}><ContentFields hideAddress={locale === 'en'} value={draft} onChange={value => { setDraft(value); setDirty(true) }} />{editable && <button className="primary-button">Lưu nội dung {locale.toUpperCase()}{dirty ? ' *' : ''}</button>}</fieldset></form>
     <section className="regenerate-panel"><h3>Audio của {locale.toUpperCase()}</h3>
       {current?.audio_url ? <><p>Nguồn: {current.audio_source === 'UPLOADED' ? 'MP3 tải lên' : 'TTS'}</p>{unavailableAudio === current.audio_url
         ? <Notice>Không tải được MP3. Bạn có thể tải lại file gốc hoặc tạo lại bằng TTS.</Notice>

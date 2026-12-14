@@ -75,9 +75,7 @@
 .dashboard-pois th, .dashboard-pois td { padding: 15px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 .dashboard-pois th { font-size: 10px; color: var(--muted-foreground); background: #fafbfd; }
 .dashboard-pois .text-button { font-size: 12px; text-align: left; }
-.database-summary { margin-top: 24px; }
-.database-summary summary { cursor: pointer; color: var(--muted-foreground); font-size: 12px; }
-.database-summary[open] summary { margin-bottom: 22px; }
+.database-summary { margin-top: 24px; padding: 0; }
 .database-summary .admin-kpis { margin-bottom: 0; }
 table tbody tr:hover, table tbody tr:focus-within {
   transform: none;
