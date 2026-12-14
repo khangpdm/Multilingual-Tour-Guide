@@ -132,7 +132,7 @@ export default function HomeScreen() {
 
         {!selectedPOI && (
           <NearbyPOI
-            nearbyPOIs={pois} //Commit theo yeu cau
+            nearbyPOIs={nearbyPOIs}
             language={language}
             userLat={userLat}
             userLng={userLng}
