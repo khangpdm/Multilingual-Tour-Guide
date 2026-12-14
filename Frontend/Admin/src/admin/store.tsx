@@ -31,7 +31,7 @@ function seed(): Data {
     roles: [
       { role_id: 'super_admin', name: 'Super Admin', level: 3, permissions: [...permissions], is_system: true },
       { role_id: 'admin', name: 'Admin', level: 2, permissions: permissions.filter(permission => !['user.create', 'role.create', 'role.assign_permission', 'audit.export', 'system.manage_constants', 'system.manage_languages', 'system.manage_integrations'].includes(permission)), is_system: true },
-      { role_id: 'poi_manager', name: 'POI Manager', level: 1, permissions: ['tour.manage', 'poi.create', 'poi.edit', 'poi.delete', 'poi.view', 'poi.assign_qr', 'audio.view_tasks', 'audio.retry_task', 'analytics.view_poi_reports', 'heatmap.view_live'], is_system: true },
+      { role_id: 'poi_manager', name: 'POI Manager', level: 1, permissions: ['tour.manage', 'poi.create', 'poi.edit', 'poi.delete', 'poi.view', 'poi.assign_qr', 'audio.view_tasks', 'audio.retry_task', 'offline_pack.manage', 'analytics.view_poi_reports', 'heatmap.view_live'], is_system: true },
       { role_id: 'user', name: 'Guest Tourist', level: 0, permissions: [], is_system: true },
     ], tasks: [], audit: [],
   }

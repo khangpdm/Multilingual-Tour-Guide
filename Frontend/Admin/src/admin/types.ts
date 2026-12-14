@@ -9,7 +9,7 @@ export const permissionGroups = {
   audit: ['audit.view', 'audit.export'],
   system_config: ['system.manage_constants', 'system.manage_languages', 'system.manage_integrations'],
   heatmap_monitoring: ['heatmap.view_live', 'heatmap.view_trend', 'heatmap.configure_zones', 'heatmap.export'],
-  offline_packs: ['offline.view', 'offline.manage', 'offline.publish'],
+  offline_packs: ['offline.view', 'offline.manage', 'offline.publish', 'offline_pack.manage'],
 } as const
 
 export type Permission = typeof permissionGroups[keyof typeof permissionGroups][number]
@@ -82,5 +82,5 @@ export type Tour = Itinerary & { tour_id: string; revision: number; published_ve
 export type Data = { languages: Language[]; zones: Zone[]; tours: Tour[]; pois: Poi[]; accounts: Account[]; roles: Role[]; tasks: AudioTask[]; audit: Audit[] }
 export type Capabilities = { local_database?: boolean; media_uploads?: boolean; audio_tasks?: boolean; tts?: boolean; offline_packs?: boolean; permission_catalog?: Permission[] }
 export type Session = { user: Account; permissions: Permission[]; capabilities?: Capabilities }
-export type OfflinePart = { language_code: string; status: string; file_url: string | null; sha256: string | null; size_bytes: number | null }
-export type OfflineRelease = { outdated?: boolean; id: string; zone_id: string; version: number; status: 'building' | 'ready' | 'published' | 'superseded' | 'failed'; poi_count: number; common_file_url: string | null; common_sha256: string | null; common_size_bytes: number | null; error: string | null; created_at: string; published_at: string | null; languages: OfflinePart[] }
+export type OfflinePart = { language_code: string; status: 'building' | 'ready' | 'failed'; file_url: string | null; sha256: string | null; size_bytes: number | null; source_hash?: string | null; built_at?: string | null; outdated?: boolean; error?: string | null }
+export type OfflineRelease = { outdated?: boolean; id: string; zone_id: string; version: number; status: 'building' | 'ready' | 'published' | 'superseded' | 'failed'; poi_count: number; common_file_url: string | null; common_sha256: string | null; common_size_bytes: number | null; source_hash?: string | null; error: string | null; created_at: string; published_at: string | null; built_at?: string | null; languages: OfflinePart[] }
