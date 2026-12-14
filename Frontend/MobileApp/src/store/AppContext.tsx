@@ -15,13 +15,14 @@ import {
 } from '@/services/audioService';
 import { AudioPlayer, createAudioPlayer } from 'expo-audio';
 import i18n, { changeAppLanguage } from '@/i18n';
-import { listOfflineInstalls, loadOfflinePOIs } from '@/services/offlineService';
+import { loadOfflinePOIs } from '@/services/offlineService';
 import { findOfflineAudioUri, getOfflinePackMetadata } from '@/services/offlinePackService';
 
 export type { Language };
 export type Tab = 'home' | 'explore' | 'scan' | 'download' | 'settings';
 export type DownloadStatus = 'none' | 'downloading' | 'done' | 'failed';
 export type LocationMode = 'battery' | 'balanced' | 'accuracy';
+export type VoiceId = 'an' | 'hoai-my' | 'nam-minh';
 export type DemoLocation = 'near' | 'far';
 export type GpsPermissionStatus = 'unknown' | 'granted' | 'denied' | 'undetermined';
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -83,6 +84,8 @@ interface AppContextValue {
   setLocationMode: (mode: LocationMode) => void;
   wifiOnly: boolean;
   setWifiOnly: (enabled: boolean) => void;
+  voice: VoiceId;
+  setVoice: (voice: VoiceId) => void;
 
   // Geofence / Demo
   activationRadius: number;
@@ -115,7 +118,10 @@ interface AppContextValue {
   offlineBytes: number;
 
   // Audio Player
-  startPlayback: (poiId: string, options?: PlaybackOptions) => Promise<void>;
+  startPlayback: (
+    poiId: string,
+    options?: PlaybackOptions & { localOnly?: boolean; localAudioUri?: string }
+  ) => Promise<void>;
   togglePlayback: () => Promise<void>;
   stopPlayback: () => Promise<void>;
   playingPOIId: string | null;
@@ -223,6 +229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void AsyncStorage.setItem('vietguide:autoplay', String(enabled)).catch(() => undefined);
   };
   const [wifiOnly, setWifiOnly] = useState(true);
+  const [voice, setVoice] = useState<VoiceId>('hoai-my');
 
   // POI selection
   const [selectedMapPOIId, setSelectedMapPOIId] = useState<string | null>(null);
@@ -238,6 +245,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Downloads
   const [downloads, setDownloads] = useState<Record<string, DownloadStatus>>({});
   const [offlineBytes, setOfflineBytes] = useState(0);
+  const [pois, setPoiList] = useState<POI[]>([]);
+  const [poiLoadError, setPoiLoadError] = useState(false);
+  const [poiRefresh, setPoiRefresh] = useState(0);
+  const reloadPOIs = () => setPoiRefresh((value) => value + 1);
 
   // User location / Geofencing
   const [hasFollowed, setHasFollowed] = useState(false);
@@ -270,6 +281,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const initialLocation = DEMO_USER_LOCATIONS?.near || { lat: 10.7769, lng: 106.7009 };
   const [userLat, setUserLat] = useState<number>(initialLocation.lat);
   const [userLng, setUserLng] = useState<number>(initialLocation.lng);
+  const geofenceInsideRef = useRef<Set<string>>(new Set());
+  const geofenceCooldownRef = useRef<Map<string, number>>(new Map());
+  const geofenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const geofenceCandidatesRef = useRef<POI[]>([]);
+
+  useEffect(
+    () => () => {
+      if (geofenceTimerRef.current) clearTimeout(geofenceTimerRef.current);
+    },
+    []
+  );
 
   // Cập nhật vị trí demo; GPS thực đi qua updateGpsLocation.
   const setDemoLocation = (mode: DemoLocation) => {
@@ -359,6 +381,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [playerProgress, setPlayerProgress] = useState(0);
   const [speechRate, setSpeechRateState] = useState(1);
   const [isPlaying, setIsPlaying] = useState(false);
+  const isPlayingRef = useRef(isPlaying);
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
   const [isPlaybackBusy, setIsPlaybackBusy] = useState(false);
   const audioPlayerRef = useRef<AudioPlayer | null>(null);
   const playbackGeneration = useRef(0);
@@ -388,7 +414,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const startPlayback = async (poiId: string, options?: PlaybackOptions): Promise<void> => {
+  const startPlayback = async (
+    poiId: string,
+    options?: PlaybackOptions & { localOnly?: boolean; localAudioUri?: string }
+  ): Promise<void> => {
     const generation = ++playbackGeneration.current;
     const previousOptions = playbackOptions.current;
     playbackOptions.current = options;
@@ -505,6 +534,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     };
 
+    if (options?.localOnly) {
+      try {
+        const localAudioUri =
+          options.localAudioUri || (await findOfflineAudioUri(poiId, targetLang));
+        if (current() && localAudioUri && (await play(localAudioUri, targetLang))) return;
+      } catch (error) {
+        console.warn(`[OfflineAudio] Không thể phát audio local cho ${poiId}:`, error);
+      }
+      if (current()) {
+        setPlayingPOIId(null);
+        setIsPlaying(false);
+        setIsPlaybackBusy(false);
+        setPlayerProgress(0);
+        setShowMiniPlayer(false);
+        if (playbackOptions.current === options) playbackOptions.current = undefined;
+      }
+      return;
+    }
+
     try {
       let offlinePoi: POI | undefined;
       try {
@@ -581,6 +629,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const startPlaybackRef = useRef(startPlayback);
+  useEffect(() => {
+    startPlaybackRef.current = startPlayback;
+  }, [startPlayback]);
+
   const togglePlayback = async () => {
     const player = audioPlayerRef.current;
 
@@ -640,11 +693,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     loadLanguages();
   }, []);
 
-  const [pois, setPoiList] = useState<POI[]>([]);
-  const [poiLoadError, setPoiLoadError] = useState(false);
-  const [poiRefresh, setPoiRefresh] = useState(0);
-  const reloadPOIs = () => setPoiRefresh((value) => value + 1);
-
   useEffect(() => {
     let closed = false;
     let pending = false;
@@ -660,13 +708,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           return;
         }
-        const installs = await listOfflineInstalls();
+        const offlinePacks = Object.values(await getOfflinePackMetadata());
+        const installedPOIs = await Promise.all(
+          offlinePacks
+            .filter((pack) => pack.languages?.[language])
+            .map((pack) => fetchOfflinePOIs(pack.zone_id, language))
+        );
         if (!closed) {
-          setOfflineBytes(installs.reduce((total, item) => total + item.bytes, 0));
-          setDownloads(
-            Object.fromEntries(
-              installs.flatMap((item) => item.pois.map((poi) => [poi.id, 'done' as const]))
+          setOfflineBytes(
+            offlinePacks.reduce(
+              (total, pack) =>
+                total +
+                pack.common.size_bytes +
+                Object.values(pack.languages).reduce((sum, shard) => sum + shard.size_bytes, 0),
+              0
             )
+          );
+          setDownloads(
+            Object.fromEntries(installedPOIs.flat().map((poi) => [poi.id, 'done' as const]))
           );
         }
         const serverPOIs = await fetchPOIs();
@@ -737,6 +796,90 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isDemoMode, poiRefresh, language, triggerRadius]);
 
+  // Foreground geofence: trigger once on entry, then re-arm after leaving.
+  // Automatic playback is intentionally limited to audio installed from an Offline Pack.
+  useEffect(() => {
+    const coordinates = userCoordinates;
+    if (!coordinates || isDemoMode) {
+      if (geofenceTimerRef.current) clearTimeout(geofenceTimerRef.current);
+      geofenceTimerRef.current = null;
+      geofenceCandidatesRef.current = [];
+      geofenceInsideRef.current.clear();
+      return;
+    }
+
+    const [longitude, latitude] = coordinates;
+    const radius = Math.max(20, Math.min(500, triggerRadius));
+    const distanceMeters = (poi: POI) => {
+      const radians = (degrees: number) => (degrees * Math.PI) / 180;
+      const dLat = radians(Number(poi.lat) - latitude);
+      const dLng = radians(Number(poi.lng) - longitude);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(radians(latitude)) * Math.cos(radians(Number(poi.lat))) * Math.sin(dLng / 2) ** 2;
+      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    const insideNow = new Set(
+      pois.filter((poi) => distanceMeters(poi) <= radius).map((poi) => poi.id)
+    );
+    const entered = [...insideNow].filter((id) => !geofenceInsideRef.current.has(id));
+    for (const id of geofenceInsideRef.current) {
+      if (!insideNow.has(id)) geofenceCooldownRef.current.delete(id);
+    }
+    geofenceInsideRef.current = insideNow;
+
+    geofenceCandidatesRef.current = geofenceCandidatesRef.current.filter((poi) =>
+      insideNow.has(poi.id)
+    );
+    if (!autoPlay) {
+      if (geofenceTimerRef.current) {
+        clearTimeout(geofenceTimerRef.current);
+        geofenceTimerRef.current = null;
+      }
+      geofenceCandidatesRef.current = [];
+      return;
+    }
+
+    const candidates = entered
+      .map((id) => pois.find((poi) => poi.id === id))
+      .filter((poi): poi is POI => Boolean(poi))
+      .sort((a, b) => distanceMeters(a) - distanceMeters(b));
+    for (const poi of candidates) {
+      if (!geofenceCandidatesRef.current.some((candidate) => candidate.id === poi.id)) {
+        geofenceCandidatesRef.current.push(poi);
+      }
+    }
+    if (geofenceCandidatesRef.current.length === 0 || geofenceTimerRef.current) return;
+
+    geofenceTimerRef.current = setTimeout(() => {
+      geofenceTimerRef.current = null;
+      void (async () => {
+        if (isPlayingRef.current) {
+          geofenceCandidatesRef.current = [];
+          return;
+        }
+        const readyCandidates = geofenceCandidatesRef.current
+          .filter((poi) => geofenceInsideRef.current.has(poi.id))
+          .sort((a, b) => distanceMeters(a) - distanceMeters(b));
+        geofenceCandidatesRef.current = [];
+        for (const poi of readyCandidates) {
+          const lastPlayed = geofenceCooldownRef.current.get(poi.id) || 0;
+          if (Date.now() - lastPlayed < 5 * 60 * 1000) continue;
+          try {
+            const localAudioUri = await findOfflineAudioUri(poi.id, language);
+            if (!localAudioUri) continue;
+            geofenceCooldownRef.current.set(poi.id, Date.now());
+            await startPlaybackRef.current(poi.id, { localOnly: true, localAudioUri });
+            break;
+          } catch (error) {
+            console.warn(`[Geofence] Không thể phát audio pack cho ${poi.id}:`, error);
+          }
+        }
+      })();
+    }, 3000);
+  }, [userCoordinates, pois, triggerRadius, autoPlay, isDemoMode, language, isPlaying]);
+
   return (
     <AppContext.Provider
       value={{
@@ -774,6 +917,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLocationMode,
         wifiOnly,
         setWifiOnly,
+        voice,
+        setVoice,
 
         // Geofence / Demo
         hasFollowed,
