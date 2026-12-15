@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import { createGeofencePolygon } from '@/data/pois';
 import { useApp } from '@/store/AppContext';
 import Mapbox, {
@@ -86,7 +87,7 @@ const Mapsection: React.FC<MapsectionProps> = ({ onMapTouch }) => {
         },
         properties: {
           id: poi.id,
-          name: typeof poi.name === 'object' ? poi.name[language] || poi.name.vi || '' : poi.name,
+          name: getLocalizedText(poi.name, language),
           category: poi.category,
         },
       })),

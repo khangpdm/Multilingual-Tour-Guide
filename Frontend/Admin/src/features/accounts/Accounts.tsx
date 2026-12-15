@@ -1,5 +1,6 @@
 import { AdminSelect } from '../../shared/AdminSelect'
-import { Lock, LockOpen, Mail, Pencil, Plus, Search, ShieldCheck, UserX } from 'lucide-react'
+import { Lock, LockOpen, Mail, MoreHorizontal, Pencil, Plus, Search, ShieldCheck, UserX } from 'lucide-react'
+import { Menu } from '@base-ui/react/menu'
 import { toast } from 'sonner'
 import { useState, type FormEvent } from 'react'
 import { dateLabel, stamp, uid, useAdmin } from '../../admin/store'
@@ -159,6 +160,10 @@ export function Accounts() {
                   const isSelf = account.user_id === user?.user_id
                   const liveSuperAdmin = mode === 'live' && user?.role_id === 'super_admin' && (account.status === 'active' || account.status === 'locked')
                   const lockAction = account.status === 'locked' ? 'unlock' : 'lock'
+                  const canReissue = mode === 'live' && pending && can('user.create') && canManage
+                  const canLock = liveSuperAdmin && !isSelf && can('user.deactivate')
+                  const canReset = liveSuperAdmin && can('user.edit')
+                  const canDeactivate = can('user.deactivate') && !isSelf && account.status !== 'deactivated' && canManage
                   return (
                     <tr key={account.user_id}>
                       <td data-label="Tài khoản"><div className="accounts-identity">
@@ -170,15 +175,18 @@ export function Accounts() {
                       <td data-label="Hoạt động gần nhất"><span>{account.last_login_at ? dateLabel(account.last_login_at) : 'Chưa đăng nhập'}</span><small className="accounts-cell-note">Tạo {dateLabel(account.created_at)}</small></td>
                       <td data-label="Trạng thái"><Status value={displayStatus} />{pending && displayStatus === 'active' && <small className="accounts-cell-note">Chưa đặt mật khẩu lần đầu</small>}</td>
                       <td data-label="Hành động"><div className="account-row-actions">
-                        {mode === 'live' && pending && can('user.create') && canManage && <button type="button" className="primary-button" disabled={busy} onClick={() => setReissuing(account)}>Cấp lại link</button>}
                         {can('user.edit') && (isSelf || canManage) && <button type="button" className="secondary-button" disabled={busy} onClick={() => open(account)}><Pencil size={14} aria-hidden="true" /> Sửa</button>}
-                        {liveSuperAdmin && !isSelf && can('user.deactivate') && (
-                          <button type="button" className={lockAction === 'lock' ? 'danger-button' : 'secondary-button'} disabled={busy} onClick={() => setAccountAction({ account, action: lockAction })}>
-                            {lockAction === 'lock' ? <><Lock size={14} aria-hidden="true" /> Khóa</> : <><LockOpen size={14} aria-hidden="true" /> Mở khóa</>}
-                          </button>
-                        )}
-                        {liveSuperAdmin && can('user.edit') && <button type="button" className="secondary-button" disabled={busy} onClick={() => setAccountAction({ account, action: 'send-password-reset' })}><Mail size={14} aria-hidden="true" /> Gửi link đặt lại mật khẩu</button>}
-                        {can('user.deactivate') && !isSelf && account.status !== 'deactivated' && canManage && <button type="button" className="danger-button" disabled={busy} onClick={() => setDeactivating(account)}><UserX size={14} aria-hidden="true" /> Vô hiệu hóa</button>}
+                        {(canReissue || canLock || canReset || canDeactivate) && <Menu.Root>
+                          <Menu.Trigger className="secondary-button" disabled={busy} aria-label={`Thêm thao tác cho ${identity}`}><MoreHorizontal size={16} aria-hidden="true" /> Thêm</Menu.Trigger>
+                          <Menu.Portal><Menu.Positioner className="account-menu-positioner" align="end" sideOffset={6}>
+                            <Menu.Popup className="account-menu">
+                              {canReissue && <Menu.Item className="account-menu-item" disabled={busy} onClick={() => setReissuing(account)}><Mail size={16} aria-hidden="true" />Cấp lại link kích hoạt</Menu.Item>}
+                              {canReset && <Menu.Item className="account-menu-item" disabled={busy} onClick={() => setAccountAction({ account, action: 'send-password-reset' })}><Mail size={16} aria-hidden="true" />Gửi link đặt lại mật khẩu</Menu.Item>}
+                              {canLock && <Menu.Item className="account-menu-item" data-danger={lockAction === 'lock' || undefined} disabled={busy} onClick={() => setAccountAction({ account, action: lockAction })}>{lockAction === 'lock' ? <Lock size={16} aria-hidden="true" /> : <LockOpen size={16} aria-hidden="true" />}{lockAction === 'lock' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}</Menu.Item>}
+                              {canDeactivate && <Menu.Item className="account-menu-item" data-danger disabled={busy} onClick={() => setDeactivating(account)}><UserX size={16} aria-hidden="true" />Vô hiệu hóa</Menu.Item>}
+                            </Menu.Popup>
+                          </Menu.Positioner></Menu.Portal>
+                        </Menu.Root>}
                       </div></td>
                     </tr>
                   )

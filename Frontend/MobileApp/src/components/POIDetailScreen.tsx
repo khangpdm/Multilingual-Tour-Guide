@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getImageSource } from '@/utils/imageSource';
+import { getLocalizedText } from '@/utils/localizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -72,33 +73,9 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
 
   const hasCoverImage = typeof poi.coverImage === 'string' && poi.coverImage.trim().length > 0;
 
-  const getName = () => {
-    if (!poi.name) return t('detail.place');
-    if (typeof poi.name === 'object') {
-      return (poi.name as any)[language] || '';
-    }
-    return poi.name;
-  };
-
-  const getDescription = () => {
-    if (!poi.description) return '';
-    if (typeof poi.description === 'object') {
-      return (poi.description as any)[language] || '';
-    }
-    return poi.description;
-  };
-
-  const getScript = () => {
-    if (!poi.ttsScript) return getDescription();
-    if (typeof poi.ttsScript === 'object') {
-      return (poi.ttsScript as any)[language] || getDescription();
-    }
-    return poi.ttsScript;
-  };
-
-  const name = getName();
-  const description = getDescription();
-  const script = getScript();
+  const name = getLocalizedText(poi.name, language) || t('detail.place');
+  const description = getLocalizedText(poi.description, language);
+  const script = getLocalizedText(poi.ttsScript, language) || description;
 
   const categoryColor = CATEGORY_COLORS[poi.category as keyof typeof CATEGORY_COLORS] || '#0D9488';
 
@@ -201,7 +178,7 @@ export default function POIDetailScreen({ poiId, onBack }: Props) {
             <IconMapPin size={13} color="#FB923C" />
 
             <Text numberOfLines={2} className="flex-1 text-xs text-white/90">
-              {typeof poi.address === 'string' ? poi.address : poi.address[language] || ''}
+              {getLocalizedText(poi.address, language)}
             </Text>
           </View>
         </View>

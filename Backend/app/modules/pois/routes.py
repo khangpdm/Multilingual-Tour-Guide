@@ -17,8 +17,24 @@ from app.modules.pois.readiness import readiness
 from app.modules.pois.versioning import check_version, expected_version
 from app.modules.zones.geometry import contains
 from app.schemas.base import validate_input
+from app.services.admin_translation import translate_script
 
 router = APIRouter()
+
+
+@router.post('/admin/pois/{poi_id}/content/{locale}/translate')
+def translate_content(poi_id: str, locale: str, version=Depends(expected_version), user=Depends(require('poi.edit'))):
+    poi = get_record('pois', poi_id)
+    check_version(poi, version)
+    language = database.fetch_one('languages', {'code': locale, 'is_active': True})
+    if locale == 'en' or not language:
+        fail(422, 'TRANSLATION_LANGUAGE', 'Chọn một ngôn ngữ đang bật khác tiếng Anh.')
+    source = (poi.get('content', {}).get('en', {}).get('text') or '').strip()
+    if not source or len(source) > 5000:
+        fail(422, 'TRANSLATION_SOURCE', 'Lưu kịch bản tiếng Anh từ 1 đến 5.000 ký tự trước khi dịch.')
+    text = translate_script(source, locale)
+    check_version(get_record('pois', poi_id), version)
+    return {'text': text, 'source_version': version}
 
 
 def poi_public(document):

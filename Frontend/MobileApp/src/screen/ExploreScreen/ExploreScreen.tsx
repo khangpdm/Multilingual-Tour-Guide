@@ -11,21 +11,9 @@ import React, { useMemo } from 'react';
 import { TourEntry } from '@/screen/TourScreen/TourEntry';
 import { FlatList, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getImageSource } from '@/utils/imageSource';
+import { getLocalizedText } from '@/utils/localizedText';
 
 const CATEGORIES = ['all', 'landmark', 'museum', 'religious', 'architecture', 'park', 'food'];
-
-const getLocalizedText = (
-  value: Record<string, string | null> | string | undefined,
-  language: string
-): string => {
-  if (!value) return '';
-
-  if (typeof value === 'string') {
-    return value;
-  }
-
-  return value[language] ?? '';
-};
 
 export default function ExploreScreen() {
   const { t } = useTranslation();

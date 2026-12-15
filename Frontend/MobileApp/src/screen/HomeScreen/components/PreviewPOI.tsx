@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import { IconClose, IconPlay } from '@/components/Icons';
 import {
   CATEGORY_COLORS,
@@ -31,10 +32,7 @@ export default function PreviewPOI({
   onOpenPOI,
 }: PreviewPOIProps) {
   const { t } = useTranslation();
-  const poiName =
-    typeof selectedPOI.name === 'object'
-      ? selectedPOI.name[language as keyof typeof selectedPOI.name] || ''
-      : selectedPOI.name;
+  const poiName = getLocalizedText(selectedPOI.name, language);
 
   const distanceStr = formatDistance(
     haversineDistance(userLat, userLng, selectedPOI.lat, selectedPOI.lng)

@@ -13,6 +13,7 @@ export default defineConfig({
       '/health': 'http://127.0.0.1:8000',
       '/q': 'http://127.0.0.1:8000',
       '/media': 'http://127.0.0.1:8000',
+      '/audio': 'http://127.0.0.1:8000',
     },
   },
 })
