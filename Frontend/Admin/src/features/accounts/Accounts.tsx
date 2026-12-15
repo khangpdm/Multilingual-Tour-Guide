@@ -1,4 +1,6 @@
-import { Lock, LockOpen, Mail, Pencil, Plus, Search, ShieldCheck, UserX } from 'lucide-react'
+import { AdminSelect } from '../../shared/AdminSelect'
+import { Lock, LockOpen, Mail, MoreHorizontal, Pencil, Plus, Search, ShieldCheck, UserX } from 'lucide-react'
+import { Menu } from '@base-ui/react/menu'
 import { toast } from 'sonner'
 import { useState, type FormEvent } from 'react'
 import { dateLabel, stamp, uid, useAdmin } from '../../admin/store'
@@ -29,8 +31,8 @@ export function Accounts() {
     roleCounts.set(account.role_id, (roleCounts.get(account.role_id) ?? 0) + 1)
   }
   const summaryRoles = new Set([
-    ...data.roles.filter(role => role.level > 0).map(role => role.role_id),
-    ...roleCounts.keys(),
+    ...data.roles.filter(role => role.level > 0 && role.role_id !== 'local_admin').map(role => role.role_id),
+    ...[...roleCounts.keys()].filter(id => id !== 'local_admin'),
   ])
   const search = query.trim().toLowerCase()
   const filteredAccounts = data.accounts.filter(account =>
@@ -131,17 +133,17 @@ export function Accounts() {
               <Search size={17} aria-hidden="true" />
               <input type="search" aria-label="Tìm tài khoản" placeholder="Tên đăng nhập, email hoặc họ tên…" value={query} onChange={event => setQuery(event.target.value)} />
             </label>
-            <select className="select-control" aria-label="Vai trò" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}>
+            <AdminSelect className="select-control" aria-label="Vai trò" value={roleFilter} onValueChange={selectedValue => setRoleFilter(selectedValue)}>
               <option value="">Tất cả vai trò</option>
               {[...roleCounts.keys()].map(roleId => <option key={roleId} value={roleId}>{roleNames.get(roleId) ?? roleId}</option>)}
-            </select>
-            <select className="select-control" aria-label="Trạng thái" value={status} onChange={event => setStatus(event.target.value)}>
+            </AdminSelect>
+            <AdminSelect className="select-control" aria-label="Trạng thái" value={status} onValueChange={selectedValue => setStatus(selectedValue)}>
               <option value="">Tất cả trạng thái</option>
               <option value="pending_activation">Chờ kích hoạt</option>
               <option value="active">Hoạt động</option>
               <option value="locked">Đã khóa</option>
               <option value="deactivated">Vô hiệu hóa</option>
-            </select>
+            </AdminSelect>
           </div>
         </header>
 
@@ -158,26 +160,33 @@ export function Accounts() {
                   const isSelf = account.user_id === user?.user_id
                   const liveSuperAdmin = mode === 'live' && user?.role_id === 'super_admin' && (account.status === 'active' || account.status === 'locked')
                   const lockAction = account.status === 'locked' ? 'unlock' : 'lock'
+                  const canReissue = mode === 'live' && pending && can('user.create') && canManage
+                  const canLock = liveSuperAdmin && !isSelf && can('user.deactivate')
+                  const canReset = liveSuperAdmin && can('user.edit')
+                  const canDeactivate = can('user.deactivate') && !isSelf && account.status !== 'deactivated' && canManage
                   return (
                     <tr key={account.user_id}>
-                      <td><div className="accounts-identity">
+                      <td data-label="Tài khoản"><div className="accounts-identity">
                         <span className="accounts-avatar" aria-hidden="true">{identity.trim().charAt(0).toLocaleUpperCase('vi') || '?'}</span>
-                        <div><strong>{identity}</strong><small>{account.username ? `@${account.username} · ` : ''}{account.user_id}</small></div>
+                        <div><strong>{identity}</strong><small title={`${account.username ? `@${account.username} · ` : ''}${account.user_id}`}>{account.username ? `@${account.username} · ` : ''}{account.user_id}</small></div>
                       </div></td>
-                      <td>{account.email}{pending && account.invite_expires_at && <small className="accounts-cell-note">Hạn mời {dateLabel(account.invite_expires_at)}</small>}</td>
-                      <td><span className="accounts-role-badge" data-role={account.role_id}>{roleNames.get(account.role_id) ?? account.role_id}</span></td>
-                      <td><span>{account.last_login_at ? dateLabel(account.last_login_at) : 'Chưa đăng nhập'}</span><small className="accounts-cell-note">Tạo {dateLabel(account.created_at)}</small></td>
-                      <td><Status value={displayStatus} />{pending && displayStatus === 'active' && <small className="accounts-cell-note">Chưa đặt mật khẩu lần đầu</small>}</td>
-                      <td><div className="account-row-actions">
-                        {mode === 'live' && pending && can('user.create') && canManage && <button type="button" className="primary-button" disabled={busy} onClick={() => setReissuing(account)}>Cấp lại link</button>}
+                      <td data-label="Liên hệ">{account.email}{pending && account.invite_expires_at && <small className="accounts-cell-note">Hạn mời {dateLabel(account.invite_expires_at)}</small>}</td>
+                      <td data-label="Vai trò"><span className="accounts-role-badge" data-role={account.role_id}>{roleNames.get(account.role_id) ?? account.role_id}</span></td>
+                      <td data-label="Hoạt động gần nhất"><span>{account.last_login_at ? dateLabel(account.last_login_at) : 'Chưa đăng nhập'}</span><small className="accounts-cell-note">Tạo {dateLabel(account.created_at)}</small></td>
+                      <td data-label="Trạng thái"><Status value={displayStatus} />{pending && displayStatus === 'active' && <small className="accounts-cell-note">Chưa đặt mật khẩu lần đầu</small>}</td>
+                      <td data-label="Hành động"><div className="account-row-actions">
                         {can('user.edit') && (isSelf || canManage) && <button type="button" className="secondary-button" disabled={busy} onClick={() => open(account)}><Pencil size={14} aria-hidden="true" /> Sửa</button>}
-                        {liveSuperAdmin && !isSelf && can('user.deactivate') && (
-                          <button type="button" className={lockAction === 'lock' ? 'danger-button' : 'secondary-button'} disabled={busy} onClick={() => setAccountAction({ account, action: lockAction })}>
-                            {lockAction === 'lock' ? <><Lock size={14} aria-hidden="true" /> Khóa</> : <><LockOpen size={14} aria-hidden="true" /> Mở khóa</>}
-                          </button>
-                        )}
-                        {liveSuperAdmin && can('user.edit') && <button type="button" className="secondary-button" disabled={busy} onClick={() => setAccountAction({ account, action: 'send-password-reset' })}><Mail size={14} aria-hidden="true" /> Gửi link đặt lại mật khẩu</button>}
-                        {can('user.deactivate') && !isSelf && account.status !== 'deactivated' && canManage && <button type="button" className="danger-button" disabled={busy} onClick={() => setDeactivating(account)}><UserX size={14} aria-hidden="true" /> Vô hiệu hóa</button>}
+                        {(canReissue || canLock || canReset || canDeactivate) && <Menu.Root>
+                          <Menu.Trigger className="secondary-button" disabled={busy} aria-label={`Thêm thao tác cho ${identity}`}><MoreHorizontal size={16} aria-hidden="true" /> Thêm</Menu.Trigger>
+                          <Menu.Portal><Menu.Positioner className="account-menu-positioner" align="end" sideOffset={6}>
+                            <Menu.Popup className="account-menu">
+                              {canReissue && <Menu.Item className="account-menu-item" disabled={busy} onClick={() => setReissuing(account)}><Mail size={16} aria-hidden="true" />Cấp lại link kích hoạt</Menu.Item>}
+                              {canReset && <Menu.Item className="account-menu-item" disabled={busy} onClick={() => setAccountAction({ account, action: 'send-password-reset' })}><Mail size={16} aria-hidden="true" />Gửi link đặt lại mật khẩu</Menu.Item>}
+                              {canLock && <Menu.Item className="account-menu-item" data-danger={lockAction === 'lock' || undefined} disabled={busy} onClick={() => setAccountAction({ account, action: lockAction })}>{lockAction === 'lock' ? <Lock size={16} aria-hidden="true" /> : <LockOpen size={16} aria-hidden="true" />}{lockAction === 'lock' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}</Menu.Item>}
+                              {canDeactivate && <Menu.Item className="account-menu-item" data-danger disabled={busy} onClick={() => setDeactivating(account)}><UserX size={16} aria-hidden="true" />Vô hiệu hóa</Menu.Item>}
+                            </Menu.Popup>
+                          </Menu.Positioner></Menu.Portal>
+                        </Menu.Root>}
                       </div></td>
                     </tr>
                   )
@@ -189,7 +198,7 @@ export function Accounts() {
         {pagination.controls}
       </section>
       {invitation && <CrudDialog title="Lời mời đã tạo" onClose={() => setInvitation(null)}><Notice>{invitation.delivery === 'sent' ? 'Đã gửi email thiết lập mật khẩu.' : 'Gửi email thất bại. Bạn có thể cấp lại link để thử gửi lại.'} Liên kết dùng một lần. Chỉ chia sẻ riêng cho người được mời.</Notice><Field label="Tên đăng nhập"><input readOnly value={invitation.username} /></Field><Field label="Liên kết kích hoạt"><input readOnly value={new URL(invitation.activation_path, window.location.origin).href} onFocus={event => event.currentTarget.select()} /></Field></CrudDialog>}
-      {draft && <CrudDialog title={creating ? 'Tạo tài khoản' : 'Sửa tài khoản'} onClose={() => { if (!busy) setDraft(null) }}><form className="admin-form" onSubmit={save}><Field label="Email (không thể đổi sau khi mời)"><input type="email" required disabled={!creating} value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></Field><Field label="Họ tên"><input value={draft.full_name || ''} onChange={event => setDraft({ ...draft, full_name: event.target.value })} /></Field><Field label="Vai trò"><select disabled={mode === 'live' && draft.user_id === user?.user_id} value={draft.role_id} onChange={event => setDraft({ ...draft, role_id: event.target.value })}>{!choices.some(role => role.role_id === draft.role_id) && <option value={draft.role_id}>{draft.role_id}</option>}{choices.map(role => <option key={role.role_id} value={role.role_id}>{role.name} · Cấp {role.level}</option>)}</select></Field><Status value={draft.status} />{creating && <Notice>Người được mời sẽ nhận link qua email để tự thiết lập mật khẩu.</Notice>}<button className="primary-button" disabled={busy}>{creating ? 'Tạo tài khoản' : 'Lưu thay đổi'}</button></form></CrudDialog>}
+      {draft && <CrudDialog title={creating ? 'Tạo tài khoản' : 'Sửa tài khoản'} onClose={() => { if (!busy) setDraft(null) }}><form className="admin-form" onSubmit={save}><Field label="Email (không thể đổi sau khi mời)"><input type="email" required disabled={!creating} value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></Field><Field label="Họ tên"><input value={draft.full_name || ''} onChange={event => setDraft({ ...draft, full_name: event.target.value })} /></Field><Field label="Vai trò"><AdminSelect disabled={mode === 'live' && draft.user_id === user?.user_id} value={draft.role_id} onValueChange={selectedValue => setDraft({ ...draft, role_id: selectedValue })}>{!choices.some(role => role.role_id === draft.role_id) && <option value={draft.role_id}>{draft.role_id}</option>}{choices.map(role => <option key={role.role_id} value={role.role_id}>{role.name} · Cấp {role.level}</option>)}</AdminSelect></Field><Status value={draft.status} />{creating && <Notice>Người được mời sẽ nhận link qua email để tự thiết lập mật khẩu.</Notice>}<button className="primary-button" disabled={busy}>{creating ? 'Tạo tài khoản' : 'Lưu thay đổi'}</button></form></CrudDialog>}
       {accountAction && <CrudDialog title={actionLabel} onClose={() => { if (!busy) setAccountAction(null) }}><p>Tài khoản: {accountAction.account.email}</p>{accountAction.action === 'lock' && <Notice>Phiên đăng nhập hiện tại sẽ bị thu hồi.</Notice>}<button type="button" className="primary-button" disabled={busy} onClick={() => void confirmAccountAction()}>Xác nhận</button></CrudDialog>}
       {reissuing && <CrudDialog title="Cấp lại link kích hoạt" onClose={() => { if (!busy) setReissuing(null) }}><p>Link cũ của {reissuing.email} sẽ hết hiệu lực ngay khi cấp link mới.</p><button className="primary-button" disabled={busy} onClick={() => void reissueInvitation()}>Xác nhận cấp lại</button></CrudDialog>}
       {deactivating && <CrudDialog title="Vô hiệu hóa tài khoản" onClose={() => { if (!busy) setDeactivating(null) }}><p>{deactivating.email} sẽ bị từ chối truy cập ngay, kể cả token chưa hết hạn.</p><button className="danger-button" disabled={busy} onClick={() => void deactivate()}>Xác nhận vô hiệu hóa</button></CrudDialog>}

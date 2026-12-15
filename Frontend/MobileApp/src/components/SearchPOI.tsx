@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import { IconClose, IconSearch } from '@/components/Icons';
 import { formatDistance, haversineDistance } from '@/data/pois';
 import { POI } from '@/services/poiService';
@@ -95,8 +96,7 @@ export default function SearchPOI({
         <View className="absolute left-4 right-4 top-14 z-30 max-h-60 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-800">
           <ScrollView keyboardShouldPersistTaps="handled">
             {searchResults.map((p) => {
-              const poiName =
-                typeof p.name === 'object' ? p.name[language as keyof typeof p.name] || '' : p.name;
+              const poiName = getLocalizedText(p.name, language);
               const distanceStr = formatDistance(haversineDistance(userLat, userLng, p.lat, p.lng));
 
               return (
@@ -121,9 +121,9 @@ export default function SearchPOI({
                     >
                       {poiName}
                     </Text>
-                    {(typeof p.address === 'string' ? p.address : p.address[language] || '') && (
+                    {getLocalizedText(p.address, language) && (
                       <Text className="text-xs text-gray-400 dark:text-slate-400" numberOfLines={1}>
-                        {typeof p.address === 'string' ? p.address : p.address[language] || ''}
+                        {getLocalizedText(p.address, language)}
                       </Text>
                     )}
                   </View>

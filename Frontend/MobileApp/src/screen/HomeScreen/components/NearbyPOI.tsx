@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import { IconMapPin } from '@/components/Icons';
 import { formatDistance, haversineDistance } from '@/data/pois';
 import { POI } from '@/services/poiService';
@@ -42,8 +43,7 @@ export default function NearbyPOI({
           className="flex-row"
         >
           {nearbyPOIs.map((p) => {
-            const poiName =
-              typeof p.name === 'object' ? p.name[language as keyof typeof p.name] || '' : p.name;
+            const poiName = getLocalizedText(p.name, language);
             const distanceStr = formatDistance(haversineDistance(userLat, userLng, p.lat, p.lng));
 
             return (

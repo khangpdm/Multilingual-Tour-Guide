@@ -1,3 +1,6 @@
+import { ListSearch } from '../../shared/ListSearch'
+import { matchesSearch } from '../../shared/search'
+import { AdminSelect } from '../../shared/AdminSelect'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
@@ -82,6 +85,7 @@ function Heatmap({ points, onSelect }: { points: Point[]; onSelect: (id: string)
 
 export function Analytics() {
   const { data, mode } = useAdmin()
+  const [tableQuery, setTableQuery] = useState('')
   const [start, setStart] = useState(dateKey(6))
   const [end, setEnd] = useState(dateKey())
   const [zone, setZone] = useState('')
@@ -151,23 +155,23 @@ export function Analytics() {
     </Heading>
     <section className="panel">
       <form className="filter-row" onSubmit={submit}>
-        <Field label="Khoảng thời gian"><select value="" onChange={event => { setStart(dateKey(Number(event.target.value))); setEnd(dateKey()) }}>
+        <Field label="Khoảng thời gian"><AdminSelect value="" onValueChange={selectedValue => { setStart(dateKey(Number(selectedValue))); setEnd(dateKey()) }}>
           <option value="" disabled>Chọn khoảng nhanh</option><option value="0">Hôm nay</option><option value="6">7 ngày</option><option value="29">30 ngày</option>
-        </select></Field>
+        </AdminSelect></Field>
         <Field label="Từ ngày"><input type="date" required max={dateKey()} value={start} onChange={event => setStart(event.target.value)} /></Field>
         <Field label="Đến ngày"><input type="date" required min={start} max={dateKey()} value={end} onChange={event => setEnd(event.target.value)} /></Field>
-        <Field label="Khu vực"><select value={zone} onChange={event => { setZone(event.target.value); setPoi('') }}>
+        <Field label="Khu vực"><AdminSelect value={zone} onValueChange={selectedValue => { setZone(selectedValue); setPoi('') }}>
           <option value="">Tất cả khu vực</option>{data.zones.map(item => <option key={item.zone_id} value={item.zone_id}>{item.name}</option>)}
-        </select></Field>
-        <Field label="Điểm tham quan"><select value={poi} onChange={event => setPoi(event.target.value)}>
+        </AdminSelect></Field>
+        <Field label="Điểm tham quan"><AdminSelect value={poi} onValueChange={selectedValue => setPoi(selectedValue)}>
           <option value="">Tất cả điểm</option>{data.pois.filter(item => !zone || item.zone_id === zone).map(item => <option key={item.poi_id} value={item.poi_id}>{poiName(item)}</option>)}
-        </select></Field>
-        <Field label="Ngôn ngữ"><select value={lang} onChange={event => setLang(event.target.value)}>
+        </AdminSelect></Field>
+        <Field label="Ngôn ngữ"><AdminSelect value={lang} onValueChange={selectedValue => setLang(selectedValue)}>
           <option value="">Tất cả ngôn ngữ</option>{data.languages.map(item => <option key={item.code} value={item.code}>{item.native_name}</option>)}
-        </select></Field>
-        <Field label="Cách kích hoạt"><select value={trigger} onChange={event => setTrigger(event.target.value)}>
+        </AdminSelect></Field>
+        <Field label="Cách kích hoạt"><AdminSelect value={trigger} onValueChange={selectedValue => setTrigger(selectedValue)}>
           <option value="">Tất cả</option><option value="geofence">Vùng địa lý</option><option value="qr_scan">Quét QR</option><option value="manual_tap">Chạm thủ công</option>
-        </select></Field>
+        </AdminSelect></Field>
         <button className="primary-button" disabled={pending}>{pending ? 'Đang tải…' : 'Áp dụng bộ lọc'}</button>
       </form>
       {error && <p role="alert" className="admin-error">{error}</p>}
@@ -190,8 +194,9 @@ export function Analytics() {
               {report.series.length > 1 && <text x="770" y="224" textAnchor="end" fontSize="12">{report.series.at(-1)?.day}</text>}
             </svg><div className="chart-legend">{series.map(metric => <span key={metric.key}><i style={{ background: metric.color }} />{metric.label}</span>)}</div></div>
             <h3>Top 10 điểm tham quan</h3>
+            <ListSearch value={tableQuery} onChange={setTableQuery} placeholder="Tìm trong điểm tham quan nổi bật…" />
             <div className="table-wrap"><table><thead><tr><th>Điểm tham quan</th><th>Lượt nghe</th><th>Lượt quét QR</th></tr></thead>
-              <tbody>{report.top.map(point => <tr key={point.poi_id}><td><button type="button" className="text-button" onClick={() => setSelectedId(point.poi_id)}>{point.name}</button></td><td>{point.audio_plays}</td><td>{point.qr_scans}</td></tr>)}</tbody></table></div>
+              <tbody>{report.top.filter(point => matchesSearch(tableQuery, point.name, point.poi_id)).map(point => <tr key={point.poi_id}><td><button type="button" className="text-button" onClick={() => setSelectedId(point.poi_id)}>{point.name}</button></td><td>{point.audio_plays}</td><td>{point.qr_scans}</td></tr>)}</tbody></table></div>{!report.top.some(point => matchesSearch(tableQuery, point.name, point.poi_id)) && <Empty text="Không có điểm tham quan phù hợp trong báo cáo này." />}
           </>}
         {selected && <section className="analytics-poi-detail" aria-live="polite"><h3>{selected.name}</h3>
           <p>{selected.audio_plays} lượt nghe · {selected.qr_scans} lượt quét QR · Thời lượng trung bình {format('average_duration_ms', selected.average_duration_ms)}</p>

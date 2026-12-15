@@ -1,4 +1,6 @@
+import { AdminSelect } from '../../shared/AdminSelect'
 import { useEffect, useId, useState } from 'react'
+import { DetailDialog } from '../../shared/DetailDialog'
 import { FileAudio, FileText, Globe, Layers, MapPin, QrCode, Smartphone } from 'lucide-react'
 import { api } from '../../admin/api'
 import { useAdmin } from '../../admin/store'
@@ -29,27 +31,30 @@ export function Statistics() {
   const chartId = useId().replace(/:/g, '')
   const viewPois = can('poi.view')
   const viewAudio = can('audio.view_tasks')
-  const [uniqueDevices, setUniqueDevices] = useState<number | null>(null)
-  const [uniqueDevicesError, setUniqueDevicesError] = useState(false)
+  const [presence, setPresence] = useState<{ active_devices: number; total_installations: number } | null>(null)
+  const [presenceError, setPresenceError] = useState(false)
   useEffect(() => {
-    setUniqueDevices(null)
-    setUniqueDevicesError(false)
+    setPresence(null)
+    setPresenceError(false)
     if (!viewPois || mode !== 'live') return
     let disposed = false
     let pending = false
+    let controller: AbortController | undefined
     const refresh = async () => {
       if (pending) return
       pending = true
+      controller = new AbortController()
+      const timeout = window.setTimeout(() => controller?.abort(), 10000)
       try {
-        const result = await api<{ unique_devices: number }>('/admin/analytics/summary')
-        if (!disposed) { setUniqueDevices(result.unique_devices); setUniqueDevicesError(false) }
+        const result = await api<{ active_devices: number; total_installations: number }>('/admin/mobile/active-devices', { signal: controller.signal })
+        if (!disposed) { setPresence(result); setPresenceError(false) }
       } catch {
-        if (!disposed) { setUniqueDevices(null); setUniqueDevicesError(true) }
-      } finally { pending = false }
+        if (!disposed) { setPresence(null); setPresenceError(true) }
+      } finally { window.clearTimeout(timeout); pending = false }
     }
     void refresh()
     const timer = window.setInterval(() => void refresh(), 15000)
-    return () => { disposed = true; window.clearInterval(timer) }
+    return () => { disposed = true; window.clearInterval(timer); controller?.abort() }
   }, [viewPois, mode])
   const activeLanguages = data.languages.filter(language => language.is_active)
   const pois = data.pois.filter(poi => poi.status !== 'archived')
@@ -68,9 +73,11 @@ export function Statistics() {
   const thisMonth = monthKey(now.toISOString())
   const newPois = data.pois.filter(poi => monthKey(poi.created_at) === thisMonth).length
   const monthAudio = data.tasks.filter(task => task.status === 'completed' && monthKey(task.finished_at) === thisMonth).length
+  const presenceNote = (note: string) => mode === 'demo' ? 'Demo · Chưa có dữ liệu bản cài' : presenceError ? 'Không tải được dữ liệu · Đang chờ thử lại' : presence === null ? 'Đang tải số bản cài…' : note
   const cards = [
     { label: 'Tổng địa điểm', value: data.pois.length, note: `${newPois} địa điểm tạo trong tháng`, icon: MapPin, tone: 'peach', visible: viewPois },
-    { label: 'Thiết bị đang hoạt động', value: uniqueDevices, note: mode === 'demo' ? 'Không có dữ liệu thiết bị trong demo' : uniqueDevicesError ? 'Không thể tải số thiết bị' : 'Số thiết bị duy nhất đã ghi nhận', icon: Smartphone, tone: 'mint', visible: viewPois },
+    { label: 'Thiết bị đang hoạt động', value: presence?.active_devices ?? null, note: presenceNote('Có tín hiệu trong 2 phút gần nhất'), icon: Smartphone, tone: 'blue', visible: viewPois },
+    { label: 'Thiết bị đã ghi nhận', value: presence?.total_installations ?? null, note: presenceNote('Tổng bản cài app đã kết nối'), icon: Smartphone, tone: 'mint', visible: viewPois },
     { label: 'Khu vực hoạt động', value: data.zones.filter(zone => zone.is_active).length, note: `${data.zones.length} khu vực trong hệ thống`, icon: Layers, tone: 'lilac', visible: viewPois },
     { label: 'Ngôn ngữ đang bật', value: activeLanguages.length, note: `${data.languages.length} ngôn ngữ đã cấu hình`, icon: Globe, tone: 'sand', visible: viewPois },
     { label: 'Kịch bản thuyết minh', value: textCount, note: 'Trên ngôn ngữ đang bật', icon: FileText, tone: 'blue', visible: viewPois },
@@ -126,7 +133,7 @@ export function Statistics() {
         <ul className="stat-legend">{segments.map(segment => <li key={segment.label}><i style={{ background: segment.color }} /><span>{segment.label}</span><strong>{number(segment.value)} <small>({percent(segment.value, data.pois.length)}%)</small></strong></li>)}</ul>
         {!segments.length && <p className="stat-caption">Chưa có địa điểm để phân loại.</p>}
       </article>}
-      <article className="panel stat-monthly"><div className="stat-heading"><div><h2>Xu hướng nội dung theo tháng</h2><p className="stat-caption">Theo thời điểm tạo địa điểm và hoàn tất tác vụ (UTC+7)</p></div><select aria-label="Khoảng thống kê theo tháng" value={months} onChange={event => setMonths(Number(event.target.value))}><option value={6}>6 tháng gần đây</option><option value={12}>12 tháng gần đây</option></select></div>
+      <article className="panel stat-monthly"><div className="stat-heading"><div><h2>Xu hướng nội dung theo tháng</h2><p className="stat-caption">Theo thời điểm tạo địa điểm và hoàn tất tác vụ (UTC+7)</p></div><AdminSelect aria-label="Khoảng thống kê theo tháng" value={months} onValueChange={selectedValue => setMonths(Number(selectedValue))}><option value={6}>6 tháng gần đây</option><option value={12}>12 tháng gần đây</option></AdminSelect></div>
         <div className="stat-series">{series.map(item => <span key={item.key}><i style={{ background: item.color }} />{item.label}</span>)}</div>
         <div className="stat-chart-scroll" ref={observeChart}><svg viewBox="0 0 720 250" role="img" aria-label={`Biểu đồ số địa điểm tạo mới và tác vụ audio hoàn tất trong ${months} tháng`}>
           <defs>{series.map(item => <linearGradient key={item.key} id={`${chartId}-${item.key}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={item.color} stopOpacity=".5" /><stop offset="100%" stopColor={item.color} stopOpacity=".08" /></linearGradient>)}</defs>
@@ -138,7 +145,7 @@ export function Statistics() {
           {timeline.map((entry, index) => <text key={entry.label} x={xPoint(index)} y="233" textAnchor="middle">{entry.label}</text>)}
         </svg></div>
         {!timeline.some(item => item.pois || item.audio) && <p className="stat-caption">Chưa có phát sinh trong khoảng thời gian này.</p>}
-        <details className="stat-data"><summary>Xem số liệu chi tiết</summary><div className="table-wrap"><table><thead><tr><th>Tháng</th>{series.map(item => <th key={item.key}>{item.label}</th>)}</tr></thead><tbody>{timeline.map(entry => <tr key={entry.label}><td>{entry.label}</td>{series.map(item => <td key={item.key}>{number(entry[item.key])}</td>)}</tr>)}</tbody></table></div></details>
+        <DetailDialog title="Số liệu theo tháng" actionLabel="Xem số liệu" size="wide" className="stat-data"><div className="table-wrap"><table><thead><tr><th>Tháng</th>{series.map(item => <th key={item.key}>{item.label}</th>)}</tr></thead><tbody>{timeline.map(entry => <tr key={entry.label}><td>{entry.label}</td>{series.map(item => <td key={item.key}>{number(entry[item.key])}</td>)}</tr>)}</tbody></table></div></DetailDialog>
       </article>
     </div>
     <div className="stat-bottom">
@@ -149,3 +156,4 @@ export function Statistics() {
     <p className="stat-footnote">Thống kê từ các bản ghi hiện có và quyền truy cập của bạn; tháng hiện tại chưa kết thúc. Bản ghi đã xóa không nằm trong biểu đồ.</p>
   </section>
 }
+

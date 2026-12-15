@@ -1,25 +1,61 @@
-# Active mobile devices
+# Mobile installation presence
 
-The dashboard replaces only the queued/processing audio card with active devices.
-Other audio statistics and task management are unchanged.
+`POST /mobile/heartbeat` accepts `installation_id` (UUID). The app saves a UUIDv4
+in AsyncStorage before its first heartbeat. It sends on startup, on return to the
+foreground, and every 30 seconds while foregrounded. Repeated requests use the
+same UUID; invalid saved values are replaced and persisted before sending.
 
-- Mobile sends `POST /mobile/heartbeat` with an installation UUID every 30 seconds
-  while the app is foregrounded, and when returning to the foreground.
-- The UUID persists in AsyncStorage. No hardware identifier, location or account
-  details are sent. Reinstalling or clearing app data can create a new UUID.
-- Backend upserts one `mobile_presence` row per installation using server UTC time.
-- `GET /admin/mobile/active-devices` requires `poi.view` and counts rows seen within
-  120 seconds. Admin refreshes this card every 15 seconds; failures show a dash,
-  not a misleading zero.
-- This is an approximate online-installation count, not authenticated users or
-  verified physical devices. Offline/background apps expire after two minutes.
-  Public heartbeat identifiers can be spoofed; do not use the count for billing.
+`GET /admin/mobile/active-devices` requires `poi.view` and returns:
 
-Restart the main backend to create the table through its existing schema initializer,
-then reload mobile and Admin. The public mobile service shares the same database.
+```json
+{"active_devices": 2, "total_installations": 5, "window_seconds": 120}
+```
 
-Manual check: open one mobile installation and wait for the Admin refresh; reload
-mobile and verify the count does not increase; open another installation to increase
-the count; background both and wait over two minutes plus one dashboard refresh.
+- `active_devices`: rows with `last_seen_at >= UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE`.
+- `total_installations`: all rows in `mobile_presence`, including expired rows.
+- The primary key is `installation_id`; heartbeat uses an atomic MySQL upsert and
+  server UTC time. Do not purge this table if cumulative counts must be retained.
+- Admin refreshes every 15 seconds with a pending-request guard, 10-second timeout,
+  abort on unmount, and timer cleanup. Loading, errors and demo show a dash and an
+  explanatory note, never a fabricated zero.
+- Audio/QR/browser analytics are separate. `unique_devices` keeps its existing
+  meaning in analytics reports and does not contribute to either dashboard card.
 
-Run focused tests from Backend: `.venv\Scripts\python.exe -m unittest tests.test_mobile_presence`.
+This counts installations, not physical phones or signed-in users. Clearing app
+storage or reinstalling can create a new UUID. Only successful heartbeats count;
+there is no reconstruction of installs from before heartbeat recording began.
+Network loss/backgrounding stops signals, so active counts expire after 120 seconds.
+
+## Deploy
+
+Restart the main backend to run its idempotent schema initializer. Existing
+`mobile_presence` data is retained. Mobile and Admin must point at backends using
+this same database.
+
+Set `EXPO_PUBLIC_API_URL=https://<your-public-backend>` in the EAS environment used
+by both the preview/production build and any EAS Update. Rebuild/update the app
+because Expo public variables are bundled at build time. Check `/health` and a
+successful `/mobile/heartbeat` on that hostname from a real phone. Do not use
+localhost or 10.0.2.2 in a deployed build: they are only development defaults for
+local iOS/web and Android emulator respectively. Real phones in development need
+a reachable LAN address. Release requests reject a missing or non-HTTPS URL.
+
+The current local Mobile `.env` has no `EXPO_PUBLIC_API_URL`; therefore development
+still uses the emulator/local defaults. A public deployment hostname must be
+configured before building a distributed app. Do not place secrets in EXPO_PUBLIC
+variables; the API URL is public configuration.
+
+## Verification
+
+Install test dependencies with `python -m pip install -r requirements-dev.txt`.
+Run from Backend:
+
+```powershell
+$env:RUN_MYSQL_TESTS='1'
+.venv/Scripts/python.exe -m unittest tests.test_mobile_presence -v
+```
+
+The integration test creates a connection-local TEMPORARY table that shadows
+`mobile_presence`. It checks new installations, repeats, expiry and reactivation
+without changing stored production heartbeats. Omit the environment flag to run
+only the mocked endpoint and validation tests.

@@ -1,9 +1,11 @@
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from app.schemas.base import Input, partial_model
+
+GeofenceRadius = Annotated[int, Field(ge=10, le=500)]
 
 
 class Location(Input):
@@ -19,12 +21,34 @@ class ContentInput(Input):
     text: str = Field(min_length=1, max_length=5000)
 
 
+class AdministrativeAddress(Input):
+    province_code: str | None = Field(default=None, pattern=r"^\d{1,2}$")
+    province_name: str | None = Field(default=None, max_length=120)
+    ward_code: str | None = Field(default=None, pattern=r"^\d{1,5}$")
+    ward_name: str | None = Field(default=None, max_length=120)
+    detail: str = Field(default="", max_length=500)
+
+    def display(self):
+        return ", ".join(part.strip() for part in (self.detail, self.ward_name, self.province_name) if part and part.strip())
+
+    @model_validator(mode="after")
+    def validate_units(self):
+        if bool(self.province_code) != bool(self.province_name) or bool(self.ward_code) != bool(self.ward_name):
+            raise ValueError("Administrative codes and names must be provided together.")
+        if self.ward_code and not self.province_code:
+            raise ValueError("A ward must belong to a province.")
+        if len(self.display()) > 500:
+            raise ValueError("The complete address must not exceed 500 characters.")
+        return self
+
+
 class PoiFields(Input):
     category: Literal["heritage", "museum", "religion", "architecture", "park", "food"]
     zone_id: str = Field(min_length=1, max_length=100)
     location: Location
-    geofence_radius_m: int = Field(ge=10, le=200, default=30)
+    geofence_radius_m: GeofenceRadius = 30
     priority: int = Field(ge=0, le=10000, default=0)
+    administrative_address: AdministrativeAddress | None = None
 
 
 class PoiCreate(PoiFields):

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { useConfirmation } from '../../shared/notifications'
 import { api, assetUrl } from '../../admin/api'
 import { dateLabel, useAdmin } from '../../admin/store'
 import type { Content, Data, Poi } from '../../admin/types'
@@ -59,6 +60,7 @@ function VersionComparison({ item, poi, data }: { item: Version; poi: Poi; data:
 }
 
 export function PoiHistory({ poi }: { poi: Poi }) {
+  const confirmAction = useConfirmation()
   const { can, mutate, busy, mode, data } = useAdmin()
   const [items, setItems] = useState<Version[]>([])
   const [selected, setSelected] = useState<Version | null>(null)
@@ -72,7 +74,7 @@ export function PoiHistory({ poi }: { poi: Poi }) {
     return () => { cancelled = true }
   }, [poi.poi_id, poi.content_version, page, mode])
   async function restore(version: number) {
-    if (!window.confirm(`Khôi phục nội dung phiên bản ${version}? Mã QR và bán kính chung không thay đổi; bản hiện tại được giữ trong lịch sử.`)) return
+    if (!await confirmAction(`Khôi phục nội dung phiên bản ${version}? Mã QR và bán kính chung không thay đổi; bản hiện tại được giữ trong lịch sử.`)) return
     try {
       await mutate({ permission: 'poi.edit', path: `/admin/pois/${poi.poi_id}/versions/${version}/restore`, version: poi.content_version, action: 'poi.version_restore', target: poi.poi_id, demo: state => state })
       setSelected(null)

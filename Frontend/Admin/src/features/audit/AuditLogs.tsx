@@ -1,3 +1,6 @@
+import { ListSearch } from '../../shared/ListSearch'
+import { matchesSearch } from '../../shared/search'
+import { AdminSelect } from '../../shared/AdminSelect'
 import { AuditEntry } from './AuditEntry'
 import { toast } from 'sonner'
 import { useState, type FormEvent } from 'react'
@@ -8,6 +11,7 @@ import { CrudDialog, downloadApi, downloadCsv, Empty, Field, Heading, saveBlob, 
 
 export function AuditLogs() {
   const { data, mode, can } = useAdmin()
+  const [textQuery, setTextQuery] = useState('')
   const [actor, setActor] = useState('')
   const [action, setAction] = useState('')
   const [target, setTarget] = useState('')
@@ -19,7 +23,7 @@ export function AuditLogs() {
   const [pending, setPending] = useState(false)
   function params() { const query = new URLSearchParams(); if (actor) query.set('actor', actor); if (action) query.set('action', action); if (target) query.set('target_id', target); if (from) query.set('from', new Date(`${from}T00:00:00+07:00`).toISOString()); if (to) query.set('to', new Date(`${to}T23:59:59.999+07:00`).toISOString()); return query }
   const rows = (mode === 'live' ? remote ?? data.audit : data.audit.filter(log => (!actor || log.actor_user_id === actor) && (!action || log.action === action) && (!target || log.target_id === target) && (!from || new Date(log.timestamp) >= new Date(`${from}T00:00:00+07:00`)) && (!to || new Date(log.timestamp) <= new Date(`${to}T23:59:59.999+07:00`)))).slice().sort((first, second) => second.timestamp.localeCompare(first.timestamp))
-  const pagination = usePagination(rows)
+  const pagination = usePagination(rows.filter(log => matchesSearch(textQuery, log.actor_email, log.actor_user_id, log.action, log.target_id)))
   async function search(event: FormEvent) {
     event.preventDefault(); if (from && to && from > to) { toast.error('Ngày bắt đầu phải trước ngày kết thúc.'); return }
     setPending(true)
@@ -35,5 +39,5 @@ export function AuditLogs() {
       else downloadCsv('demo-audit-logs.csv', [['timestamp', 'actor_user_id', 'action', 'target_id', 'before', 'after'], ...rows.map(log => [log.timestamp, log.actor_user_id, log.action, log.target_id, JSON.stringify(log.before), JSON.stringify(log.after)])])
     } catch (error) { toast.error((error as Error).message) } finally { setPending(false) }
   }
-  return <><Heading title="Nhật ký thao tác" detail="Chỉ đọc. UTC+7; mặc định API trả 30 ngày gần nhất. Không chứa mật khẩu, token hoặc PII.">{can('audit.export') && <><select className="select-control" aria-label="Định dạng xuất" value={format} onChange={event => setFormat(event.target.value)}><option value="csv">CSV</option><option value="json">JSON</option></select><button className="secondary-button" disabled={pending} onClick={() => void exportLogs()}>Xuất nhật ký</button></>}</Heading><section className="panel"><form className="filter-row" onSubmit={search}><input className="select-control" aria-label="Người thực hiện" placeholder="User ID" value={actor} onChange={event => setActor(event.target.value)} /><input className="select-control" aria-label="Hành động" placeholder="Ví dụ: poi.update" value={action} onChange={event => setAction(event.target.value)} /><input className="select-control" aria-label="Đối tượng" placeholder="Target ID" value={target} onChange={event => setTarget(event.target.value)} /><Field label="Từ ngày"><input type="date" value={from} onChange={event => setFrom(event.target.value)} /></Field><Field label="Đến ngày"><input type="date" min={from} value={to} onChange={event => setTo(event.target.value)} /></Field><button className="primary-button" disabled={pending}>Áp dụng</button></form>{pagination.rows.map(log => <AuditEntry key={log.log_id} log={log} />)}{!rows.length && <Empty />}{pagination.controls}</section></>
+  return <><Heading title="Nhật ký thao tác" detail="Chỉ đọc. UTC+7; mặc định API trả 30 ngày gần nhất. Không chứa mật khẩu, token hoặc PII.">{can('audit.export') && <><AdminSelect className="select-control" aria-label="Định dạng xuất" value={format} onValueChange={selectedValue => setFormat(selectedValue)}><option value="csv">CSV</option><option value="json">JSON</option></AdminSelect><button className="secondary-button" disabled={pending} onClick={() => void exportLogs()}>Xuất nhật ký</button></>}</Heading><section className="panel"><form className="filter-row" onSubmit={search}><input className="select-control" aria-label="Người thực hiện" placeholder="User ID" value={actor} onChange={event => setActor(event.target.value)} /><input className="select-control" aria-label="Hành động" placeholder="Ví dụ: poi.update" value={action} onChange={event => setAction(event.target.value)} /><input className="select-control" aria-label="Đối tượng" placeholder="Target ID" value={target} onChange={event => setTarget(event.target.value)} /><Field label="Từ ngày"><input type="date" value={from} onChange={event => setFrom(event.target.value)} /></Field><Field label="Đến ngày"><input type="date" min={from} value={to} onChange={event => setTo(event.target.value)} /></Field><button className="primary-button" disabled={pending}>Áp dụng</button></form><div className="filter-row"><ListSearch value={textQuery} onChange={setTextQuery} placeholder="Tìm trong nhật ký đã tải…" /></div>{pagination.rows.map(log => <AuditEntry key={log.log_id} log={log} />)}{!pagination.rows.length && <Empty />}{pagination.controls}</section></>
 }

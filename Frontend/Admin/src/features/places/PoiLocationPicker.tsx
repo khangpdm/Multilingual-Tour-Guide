@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { DetailDialog } from '../../shared/DetailDialog'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import type { Poi, Zone } from '../../admin/types'
 import { Field } from '../../shared/ui'
 import { locationInZone, validLocation } from './location'
+import { geocode, type GeocodeFeature } from './administrativeAddress'
 
 type Props = { value: Poi['location']; zone?: Zone; disabled: boolean; onChange: (location: Poi['location']) => void }
 
@@ -20,13 +22,35 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [mapError, setMapError] = useState('')
+  const [manual, setManual] = useState({ lat: '', lng: '' })
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<GeocodeFeature[]>([])
+  const [searching, setSearching] = useState(false)
+  const searchRequest = useRef<AbortController | null>(null)
   const mounted = useRef(false)
   current.current = { value, disabled, onChange }
 
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false }
+    return () => { mounted.current = false; searchRequest.current?.abort() }
   }, [])
+
+  async function search() {
+    if (!query.trim() || disabled) return
+    searchRequest.current?.abort()
+    const controller = new AbortController()
+    searchRequest.current = controller
+    const timeout = setTimeout(() => controller.abort(), 12000)
+    setSearching(true); setResults([]); setError('')
+    try {
+      const items = await geocode({ q: query.trim(), country: 'vn', limit: '5' }, controller.signal, 'forward')
+      if (searchRequest.current !== controller || controller.signal.aborted) return
+      setResults(items)
+      if (!items.length) setError('Không tìm thấy vị trí phù hợp. Hãy chọn trên bản đồ hoặc nhập tọa độ.')
+    } catch (reason) {
+      if (mounted.current && searchRequest.current === controller) setError(controller.signal.aborted ? 'Tìm kiếm quá lâu. Vui lòng thử lại.' : (reason as Error).message)
+    } finally { clearTimeout(timeout); if (mounted.current && searchRequest.current === controller) setSearching(false) }
+  }
 
   useEffect(() => {
     if (!container.current || !mapboxToken) return
@@ -139,11 +163,13 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
   function locate() {
     setError('')
     if (!navigator.geolocation) { setError('Trình duyệt không hỗ trợ định vị. Hãy chọn vị trí trên bản đồ.'); return }
+    const startingLocation = current.current.value
     setLocating(true)
     navigator.geolocation.getCurrentPosition(position => {
       if (!mounted.current) return
       setLocating(false)
       if (current.current.disabled) return
+      if (!Object.is(startingLocation.lat, current.current.value.lat) || !Object.is(startingLocation.lng, current.current.value.lng)) return
       current.current.onChange({ lat: Number(position.coords.latitude.toFixed(6)), lng: Number(position.coords.longitude.toFixed(6)) })
       map.current?.jumpTo({ center: [position.coords.longitude, position.coords.latitude], zoom: 17 })
     }, () => {
@@ -156,6 +182,13 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
   return <section className="poi-location-picker" aria-label="Chọn vị trí địa điểm">
     <h3>Vị trí trên bản đồ</h3>
     <p>{zone ? 'Bấm trên bản đồ hoặc kéo ghim để đặt vị trí trong khu vực đã chọn.' : 'Chọn khu vực trước khi đặt vị trí trên bản đồ.'}</p>
+    <div className="filter-row"><input type="search" className="select-control" aria-label="Tìm địa chỉ trên bản đồ" placeholder="Tìm địa chỉ hoặc địa danh…" disabled={disabled} value={query} onChange={event => { searchRequest.current?.abort(); searchRequest.current = null; setSearching(false); setQuery(event.target.value); setResults([]); setError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void search() } }} /><button type="button" className="secondary-button" disabled={disabled || !query.trim() || searching} onClick={() => void search()}>{searching ? 'Đang tìm…' : 'Tìm vị trí'}</button></div>
+    {results.length > 0 && <ul className="poi-search-results" aria-label="Kết quả tìm vị trí">{results.map((result, index) => <li key={result.id ?? index}><button type="button" className="text-button" disabled={disabled} onClick={() => {
+      const [lng, lat] = result.geometry.coordinates
+      if (!validLocation({ lng, lat })) return
+      onChange({ lng, lat }); map.current?.jumpTo({ center: [lng, lat], zoom: 17 }); setResults([])
+      setQuery(result.properties.full_address || result.properties.name || '')
+    }}>{result.properties.full_address || result.properties.name}</button></li>)}</ul>}
     <div className="admin-actions">
       {zone && <button type="button" className="secondary-button" onClick={showZone}>Xem toàn khu vực</button>}
       <button type="button" className="secondary-button" disabled={disabled || locating} onClick={locate}>{locating ? 'Đang lấy vị trí…' : 'Dùng vị trí hiện tại của tôi'}</button>
@@ -165,12 +198,15 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
     {!mapboxToken && <p className="admin-error" role="alert">Chưa cấu hình khóa Mapbox. Bạn vẫn có thể nhập tọa độ bên dưới.</p>}
     {mapError && <p className="admin-error" role="alert">{mapError}</p>}
     {error && <p className="admin-error" role="alert">{error}</p>}
-    <p aria-live="polite">{validLocation(value) ? `Vị trí đang chọn: ${value.lat.toFixed(6)}, ${value.lng.toFixed(6)}. Bấm “Lưu thông tin” để áp dụng.` : 'Vui lòng chọn vị trí hợp lệ.'}</p>
+    <p aria-live="polite">{validLocation(value) ? `Vị trí đang chọn: ${value.lat.toFixed(6)}, ${value.lng.toFixed(6)}. Chỉ được lưu khi bạn gửi biểu mẫu.` : 'Vui lòng chọn vị trí hợp lệ.'}</p>
     {zone && validLocation(value) && !locationInZone(value, zone) && <p className="admin-error" role="alert">Vị trí đang nằm ngoài khu vực “{zone.name}”. Bấm “Xem toàn khu vực” và chọn điểm trong đường viền xanh, hoặc đổi khu vực.</p>}
-    <details className="poi-location-advanced"><summary>Nhập tọa độ thủ công (nâng cao)</summary><div className="form-grid">
-      <Field label="Vĩ độ"><input type="number" min={-90} max={90} step="any" disabled={disabled} value={Number.isFinite(value.lat) ? value.lat : ''} onChange={event => onChange({ ...value, lat: event.target.valueAsNumber })} /></Field>
-      <Field label="Kinh độ"><input type="number" min={-180} max={180} step="any" disabled={disabled} value={Number.isFinite(value.lng) ? value.lng : ''} onChange={event => onChange({ ...value, lng: event.target.valueAsNumber })} /></Field>
-    </div></details>
+    <DetailDialog title="Tọa độ thủ công" actionLabel="Nhập tọa độ" closeLabel={false} className="poi-location-advanced" onOpen={() => setManual({ lat: Number.isFinite(value.lat) ? String(value.lat) : '', lng: Number.isFinite(value.lng) ? String(value.lng) : '' })}>{close => <>
+      <div className="form-grid">
+        <Field label="Vĩ độ (-90 đến 90)"><input inputMode="decimal" disabled={disabled} value={manual.lat} onChange={event => setManual({ ...manual, lat: event.target.value })} /></Field>
+        <Field label="Kinh độ (-180 đến 180)"><input inputMode="decimal" disabled={disabled} value={manual.lng} onChange={event => setManual({ ...manual, lng: event.target.value })} /></Field>
+      </div>
+      <div className="admin-actions"><button type="button" className="secondary-button" onClick={close}>Hủy</button><button type="button" className="primary-button" disabled={disabled || !manual.lat.trim() || !manual.lng.trim() || !validLocation({ lat: Number(manual.lat), lng: Number(manual.lng) })} onClick={() => { onChange({ lat: Number(manual.lat), lng: Number(manual.lng) }); close() }}>Áp dụng tọa độ</button></div>
+    </>}</DetailDialog>
     <small>Bản đồ nền cần Internet. Đường viền xanh thể hiện khu vực đã chọn.</small>
   </section>
 }

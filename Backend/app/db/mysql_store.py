@@ -104,10 +104,11 @@ class Collection:
                     row["map_region"] = {"bbox": [float(row.pop("min_lng")), float(row.pop("min_lat")), float(row.pop("max_lng")), float(row.pop("max_lat"))], "min_zoom": row["min_zoom"], "max_zoom": row["max_zoom"]}
                 return result
             if self.name == "pois":
-                cur.execute("SELECT id AS _id, id AS poi_id, zone_id, category, ST_Longitude(location) AS lng, ST_Latitude(location) AS lat, radius AS geofence_radius_m, priority, content_version, qr_code, status, is_archived, unpublish_reason, images, cover_image, last_modified_by, created_at, updated_at FROM poi")
+                cur.execute("SELECT id AS _id, id AS poi_id, zone_id, category, ST_Longitude(location) AS lng, ST_Latitude(location) AS lat, radius AS geofence_radius_m, priority, content_version, qr_code, status, is_archived, unpublish_reason, images, cover_image, administrative_address, last_modified_by, created_at, updated_at FROM poi")
                 result = [_normalize_row(row) for row in cur.fetchall()]
                 for row in result:
                     row["images"] = _decode_json(row["images"]) or []
+                    row["administrative_address"] = _decode_json(row.get("administrative_address"))
                     row["location"] = {"type": "Point", "coordinates": [float(row.pop("lng")), float(row.pop("lat"))]}
                     cur.execute("SELECT language_code, name, address, description, introduction, text, audio_url, audio_sha256, audio_source, is_edited, updated_at FROM poi_content WHERE poi_id=%s", (row["_id"],))
                     row["content"] = {content["language_code"]: _normalize_row({key: value for key, value in content.items() if key != "language_code"}) for content in cur.fetchall()}
@@ -146,7 +147,7 @@ class Collection:
                 elif self.name == "pois":
                     point = doc["location"]["coordinates"]
                     cur.execute("INSERT INTO poi (id,zone_id,category,location,radius,qr_code,status,images,last_modified_by) VALUES (%s,%s,%s,ST_GeomFromText(%s,4326,'axis-order=long-lat'),%s,%s,%s,%s,%s)", (doc["_id"], doc["zone_id"], doc["category"], f"POINT({point[0]} {point[1]})", doc["geofence_radius_m"], doc.get("qr_code"), doc.get("status", "inactive"), json.dumps(doc.get("images", [])), doc["last_modified_by"]))
-                    cur.execute("UPDATE poi SET priority=%s WHERE id=%s", (doc.get("priority", 0), doc["_id"]))
+                    cur.execute("UPDATE poi SET priority=%s,administrative_address=%s WHERE id=%s", (doc.get("priority", 0), json.dumps(doc.get("administrative_address")), doc["_id"]))
                     for locale, content in doc.get("content", {}).items():
                         cur.execute("INSERT INTO poi_content (poi_id,language_code,name,address,description,introduction,text,audio_url,audio_sha256,audio_source,is_edited) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (doc["_id"], locale, content["name"], content.get("address"), content.get("description"), content.get("introduction"), content["text"], content.get("audio_url"), content.get("audio_sha256"), content.get("audio_source"), content.get("is_edited", False)))
                 elif self.name == "audit_logs":
@@ -205,7 +206,7 @@ class Collection:
                 point = fields["location"]["coordinates"]
                 status = "inactive" if fields.get("is_archived") or fields.get("status") == "inactive" else "active"
                 cur.execute("UPDATE poi SET zone_id=%s,category=%s,location=ST_GeomFromText(%s,4326,'axis-order=long-lat'),radius=%s,qr_code=%s,status=%s,is_archived=%s,unpublish_reason=%s,images=%s,cover_image=%s,last_modified_by=%s,updated_at=UTC_TIMESTAMP(3) WHERE id=%s", (fields["zone_id"], fields["category"], f"POINT({point[0]} {point[1]})", fields["geofence_radius_m"], fields.get("qr_code"), status, fields.get("is_archived", False), fields.get("unpublish_reason"), json.dumps(fields.get("images", [])), fields.get("cover_image"), fields.get("last_modified_by", doc["last_modified_by"]), doc["_id"]))
-                cur.execute("UPDATE poi SET content_version=%s,priority=%s WHERE id=%s", (fields["content_version"], fields.get("priority", 0), doc["_id"]))
+                cur.execute("UPDATE poi SET content_version=%s,priority=%s,administrative_address=%s WHERE id=%s", (fields["content_version"], fields.get("priority", 0), json.dumps(fields.get("administrative_address")), doc["_id"]))
             else:
                 raise ValueError(f"Unsupported update collection: {self.name}")
 
@@ -291,6 +292,7 @@ class MySQLDatabase:
                     if re.match(r"\s*CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", statement, re.IGNORECASE):
                         statement = self._align_foreign_key_columns(cur, statement)
                     cur.execute(statement)
+            self._expand_geofence_radius(cur)
             self._ensure_column(cur, "users", "password_salt", "CHAR(32) NULL")
             self._ensure_column(cur, "users", "full_name", "VARCHAR(255) NULL")
             self._ensure_column(cur, "users", "username", "VARCHAR(50) CHARACTER SET ascii COLLATE ascii_general_ci NULL")
@@ -305,6 +307,8 @@ class MySQLDatabase:
             if cur.fetchone()["DATA_TYPE"].lower() == "text":
                 cur.execute("ALTER TABLE poi_content MODIFY COLUMN introduction MEDIUMTEXT NULL")
             self._ensure_column(cur, "poi", "content_version", "INT NOT NULL DEFAULT 1")
+            self._ensure_column(cur, "poi", "administrative_address", "JSON NULL")
+            cur.execute("CREATE TABLE IF NOT EXISTS admin_geocoding_cache (cache_key VARCHAR(64) CHARACTER SET ascii PRIMARY KEY,payload JSON NOT NULL,expires_at DATETIME(3) NOT NULL,KEY idx_geocoding_expiry(expires_at)) ENGINE=InnoDB")
             self._ensure_column(cur, "poi", "priority", "INT NOT NULL DEFAULT 0")
             self._ensure_column(cur, "zone", "boundary", "JSON NULL")
             self._ensure_column(cur, "zone", "names", "JSON NULL")
@@ -468,6 +472,28 @@ class MySQLDatabase:
                 flags=re.IGNORECASE,
             )
         return statement
+
+    def _expand_geofence_radius(self, cursor):
+        cursor.execute(
+            """SELECT tc.CONSTRAINT_NAME, cc.CHECK_CLAUSE
+               FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS AS tc
+               JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS AS cc
+                 ON cc.CONSTRAINT_SCHEMA=tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME=tc.CONSTRAINT_NAME
+               WHERE tc.TABLE_SCHEMA=%s AND tc.TABLE_NAME='poi' AND tc.CONSTRAINT_TYPE='CHECK'""",
+            (self.name,),
+        )
+        checks = {
+            row["CONSTRAINT_NAME"]: re.sub(r"[`\s()]", "", row["CHECK_CLAUSE"]).casefold()
+            for row in cursor.fetchall()
+        }
+        changes = [
+            "DROP CHECK `" + name.replace("`", "``") + "`"
+            for name, clause in checks.items() if clause == "radiusbetween10and200"
+        ]
+        if "radiusbetween10and500" not in checks.values():
+            changes.append("ADD CONSTRAINT chk_poi_geofence_radius CHECK (radius BETWEEN 10 AND 500)")
+        if changes:
+            cursor.execute("ALTER TABLE poi " + ", ".join(changes))
 
     def _ensure_column(self, cursor, table, column, definition):
         cursor.execute(

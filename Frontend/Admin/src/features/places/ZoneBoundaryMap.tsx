@@ -1,187 +1,219 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, CheckCircle2, Focus, Info, MapPin, MousePointer2, Pencil, Pentagon, Search, Trash2, Undo2, X } from 'lucide-react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
-import { Field, Notice } from '../../shared/ui'
-import { boundaryError, rectangle, type Vertex } from './zoneGeometry'
+import { Notice } from '../../shared/ui'
+import type { Poi } from '../../admin/types'
+import { poiName } from '../../admin/store'
+import { geocode, type GeocodeFeature } from './administrativeAddress'
+import { locationInZone, validLocation } from './location'
+import { boundaryAreaKm2, boundaryBounds, boundaryError, boundsRing, validBounds, type Vertex } from './zoneGeometry'
 
-const token = (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_MAPBOX_ACCESS_TOKEN?.trim()
-type Mode = 'browse' | 'rectangle' | 'polygon' | 'adjust'
-type Match = { id: string; label: string; center: Vertex }
-type Props = { bbox: number[]; boundary: Vertex[]; disabled: boolean; onChange: (ring: Vertex[]) => void; onDrawing: (active: boolean) => void }
+type Props = { bbox: number[]; boundary: Vertex[]; pois: Poi[]; disabled: boolean; onChange: (boundary: Vertex[]) => void; onEditingChange: (editing: boolean) => void }
+type SearchResult = GeocodeFeature & { bbox?: number[] }
+const environment = (import.meta as ImportMeta & { env: Record<string, string> }).env
+const mapboxToken = environment.VITE_MAPBOX_ACCESS_TOKEN?.trim()
 
-export function ZoneBoundaryMap({ bbox, boundary, disabled, onChange, onDrawing }: Props) {
+export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEditingChange }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<mapboxgl.Map | null>(null)
-  const initialBbox = useRef(bbox as [number, number, number, number])
-  const [mode, setMode] = useState<Mode>('browse')
-  const [points, setPoints] = useState<Vertex[]>([])
+  const initialBbox = useRef(bbox)
+  const [mode, setMode] = useState<'view' | 'draw' | 'edit'>('view')
+  const [vertices, setVertices] = useState<Vertex[]>([])
+  const [history, setHistory] = useState<Vertex[][]>([])
   const [ready, setReady] = useState(false)
-  const [mapError, setMapError] = useState('')
-  const [drawError, setDrawError] = useState('')
+  const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [matches, setMatches] = useState<Match[]>([])
-  const [searchStatus, setSearchStatus] = useState('')
-  const request = useRef<AbortController | null>(null)
-  const startCorner = useRef<Vertex | null>(null)
-  const editVertices = useRef<Vertex[]>([])
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
+  const searchRequest = useRef<AbortController | null>(null)
+  const current = useRef({ mode, disabled, vertices })
+  current.current = { mode, disabled, vertices }
+  const editing = mode !== 'view'
+  const ring = useMemo(() => editing ? vertices.length ? [...vertices, vertices[0]] : [] : boundary.length ? boundary : boundsRing(bbox), [editing, vertices, boundary, bbox])
+  const issue = boundaryError(ring)
+  const area = !issue ? boundaryAreaKm2(ring) : 0
+  const activePois = pois.filter(poi => poi.status === 'active' && validLocation(poi.location))
+  const inside = !issue ? activePois.filter(poi => locationInZone(poi.location, { zone_id: '', name: '', is_active: true, boundary: ring, map_region: { bbox: boundaryBounds(ring), min_zoom: 0, max_zoom: 22 } })).length : 0
 
-  function chooseMode(value: Mode) {
-    startCorner.current = null
-    editVertices.current = value === 'adjust' ? boundary.slice(0, -1) : []
-    setPoints(editVertices.current)
-    setDrawError('')
-    setMode(value)
-    onDrawing(value !== 'browse')
+  function updateVertices(next: Vertex[]) {
+    setHistory(previous => [...previous.slice(-99), current.current.vertices])
+    setVertices(next)
   }
-  function accept(ring: Vertex[]) {
-    const error = boundaryError(ring)
-    if (error) { setDrawError(error); return }
-    onChange(ring)
-    chooseMode('browse')
+  function start(nextMode: 'draw' | 'edit') {
+    setHistory([])
+    setVertices(nextMode === 'draw' ? [] : ring.slice(0, -1))
+    setMode(nextMode)
+    onEditingChange(true)
   }
-  const current = useRef({ mode, disabled, accept })
-  current.current = { mode, disabled, accept }
+  function finish(apply: boolean) {
+    if (apply) { if (issue) return; onChange(ring) }
+    setMode('view')
+    setHistory([])
+    onEditingChange(false)
+  }
 
   useEffect(() => {
-    if (!container.current || !token) { setMapError('Chưa cấu hình bản đồ.'); return }
+    const element = container.current
+    if (!element) return
+    if (!mapboxToken) { setError('Chưa cấu hình khóa Mapbox.'); return }
     let instance: mapboxgl.Map
     try {
-      instance = new mapboxgl.Map({ container: container.current, accessToken: token, style: 'mapbox://styles/mapbox/streets-v12', bounds: initialBbox.current, fitBoundsOptions: { padding: 32 }, scrollZoom: false })
-    } catch { setMapError('Không thể mở bản đồ trên thiết bị này.'); return }
+      instance = new mapboxgl.Map({
+        accessToken: mapboxToken, container: element, style: 'mapbox://styles/mapbox/streets-v12',
+        bounds: (validBounds(initialBbox.current) ? initialBbox.current : [106.68, 10.76, 106.72, 10.80]) as [number, number, number, number], fitBoundsOptions: { padding: 60 },
+        scrollZoom: false,
+      })
+    } catch { setError('Không thể khởi tạo bản đồ.'); return }
     map.current = instance
+    const enableScrollZoom = () => instance.scrollZoom.enable()
+    const disableScrollZoom = () => instance.scrollZoom.disable()
+    element.addEventListener('mouseenter', enableScrollZoom)
+    element.addEventListener('mouseleave', disableScrollZoom)
+    instance.on('error', () => setError('Không tải được một phần bản đồ.'))
     instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }))
-    instance.on('error', () => setMapError('Một phần bản đồ chưa tải được.'))
     instance.on('load', () => {
-      instance.addSource('boundary', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-      instance.addLayer({ id: 'area', type: 'fill', source: 'boundary', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#047857', 'fill-opacity': 0.18 } })
-      instance.addLayer({ id: 'outline', type: 'line', source: 'boundary', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#047857', 'line-width': 3 } })
-      instance.addLayer({ id: 'corners', type: 'circle', source: 'boundary', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#047857', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1, 'circle-radius': 4 } })
+      instance.addSource('zone-drawing', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      instance.addLayer({ id: 'zone-drawing-area', type: 'fill', source: 'zone-drawing', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#008467', 'fill-opacity': 0.14 } })
+      instance.addLayer({ id: 'zone-drawing-line', type: 'line', source: 'zone-drawing', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#008467', 'line-width': 3 } })
+      instance.addLayer({ id: 'zone-drawing-vertices', type: 'circle', source: 'zone-drawing', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-width': 2, 'circle-stroke-color': '#008467' } })
+      instance.addSource('zone-pois', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      instance.addLayer({ id: 'zone-pois-dots', type: 'circle', source: 'zone-pois', paint: { 'circle-radius': 5, 'circle-color': '#008467', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } })
+      instance.addLayer({ id: 'zone-pois-labels', type: 'symbol', source: 'zone-pois', layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-anchor': 'left', 'text-offset': [0.9, 0] }, paint: { 'text-color': '#245648', 'text-halo-color': '#fff', 'text-halo-width': 2 } })
       setReady(true)
     })
     instance.on('click', event => {
-      if (current.current.mode !== 'polygon' || current.current.disabled) return
+      if (current.current.mode !== 'draw' || current.current.disabled || current.current.vertices.length >= 499) return
       const point = event.lngLat.wrap()
-      setPoints(previous => previous.length < 499 ? [...previous, [point.lng, point.lat]] : previous)
-      setDrawError('')
+      updateVertices([...current.current.vertices, [Number(point.lng.toFixed(6)), Number(point.lat.toFixed(6))]])
     })
-    const canvas = instance.getCanvas()
-    function coord(event: PointerEvent): Vertex {
-      const rect = canvas.getBoundingClientRect()
-      const point = instance.unproject([event.clientX - rect.left, event.clientY - rect.top]).wrap()
-      return [point.lng, point.lat]
-    }
-    let pressed: { x: number; y: number; first: boolean } | null = null
-    function down(event: PointerEvent) {
-      if (event.button !== 0 || !event.isPrimary || current.current.mode !== 'rectangle' || current.current.disabled) return
-      pressed = { x: event.clientX, y: event.clientY, first: !startCorner.current }
-      startCorner.current ??= coord(event)
-      setDrawError('')
-      setPoints([startCorner.current])
-      canvas.setPointerCapture(event.pointerId)
-    }
-    function move(event: PointerEvent) {
-      if (current.current.mode === 'rectangle' && startCorner.current) setPoints(rectangle(startCorner.current, coord(event)))
-    }
-    function up(event: PointerEvent) {
-      if (!pressed || !event.isPrimary || current.current.mode !== 'rectangle' || !startCorner.current) return
-      const finish = !pressed.first || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5
-      pressed = null
-      if (finish) {
-        const ring = rectangle(startCorner.current, coord(event))
-        startCorner.current = null
-        setPoints(ring)
-        current.current.accept(ring)
-      }
-    }
-    function cancel() { pressed = null; startCorner.current = null; setPoints([]) }
-    canvas.addEventListener('pointerdown', down)
-    canvas.addEventListener('pointermove', move)
-    canvas.addEventListener('pointerup', up)
-    canvas.addEventListener('pointercancel', cancel)
     const observer = new ResizeObserver(() => instance.resize())
-    observer.observe(container.current)
+    observer.observe(element)
     return () => {
-      canvas.removeEventListener('pointerdown', down)
-      canvas.removeEventListener('pointermove', move)
-      canvas.removeEventListener('pointerup', up)
-      canvas.removeEventListener('pointercancel', cancel)
       observer.disconnect()
-      request.current?.abort()
+      element.removeEventListener('mouseenter', enableScrollZoom)
+      element.removeEventListener('mouseleave', disableScrollZoom)
       instance.remove()
       map.current = null
+      setReady(false)
     }
   }, [])
 
   useEffect(() => {
     const instance = map.current
-    if (!instance || mode !== 'adjust') return
-    const markers = editVertices.current.map((position, index) => {
-      const handle = document.createElement('div')
-      handle.className = 'zone-vertex-handle'
-      handle.title = 'Kéo đỉnh ' + (index + 1)
-      const marker = new mapboxgl.Marker({ element: handle, draggable: true }).setLngLat(position).addTo(instance)
-      marker.on('dragend', () => {
-        const { lng, lat } = marker.getLngLat().wrap()
-        setPoints(previous => previous.map((p, i) => i === index ? [lng, lat] : p))
-        setDrawError('')
+    if (!ready || !instance) return
+    const points = editing ? vertices : ring.slice(0, -1)
+    const source = instance.getSource<mapboxgl.GeoJSONSource>('zone-drawing')
+    source?.setData({
+      type: 'FeatureCollection',
+      features: [
+        ...(mode !== 'edit' ? points.map(coordinates => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates } })) : []),
+        ...(ring.length >= 4 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }]
+          : points.length >= 2 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: points } }] : []),
+      ],
+    })
+    instance.setPaintProperty('zone-drawing-line', 'line-color', ring.length >= 4 && issue ? '#b42318' : '#008467')
+    instance.getCanvas().style.cursor = mode === 'draw' && !disabled ? 'crosshair' : ''
+    if (mode === 'draw') instance.doubleClickZoom.disable()
+    else instance.doubleClickZoom.enable()
+  }, [ready, mode, editing, vertices, ring, issue, disabled])
+
+  useEffect(() => {
+    if (!ready || !map.current) return
+    map.current.getSource<mapboxgl.GeoJSONSource>('zone-pois')?.setData({ type: 'FeatureCollection', features: activePois.map(poi => ({ type: 'Feature', properties: { name: poiName(poi) }, geometry: { type: 'Point', coordinates: [poi.location.lng, poi.location.lat] } })) })
+  }, [ready, pois])
+
+  useEffect(() => {
+    if (!ready || !map.current || mode !== 'edit') return
+    const markers = vertices.map((point, index) => {
+      const element = document.createElement('button')
+      element.type = 'button'
+      element.className = 'zone-map-vertex'
+      element.disabled = disabled
+      element.setAttribute('aria-label', `Đỉnh ${index + 1}. Kéo hoặc dùng phím mũi tên để di chuyển.`)
+      const marker = new mapboxgl.Marker({ element, draggable: !disabled }).setLngLat(point).addTo(map.current!)
+      const move = (longitude: number, latitude: number) => {
+        if (current.current.disabled) return
+        const next = [...current.current.vertices]
+        next[index] = [Number(longitude.toFixed(6)), Number(latitude.toFixed(6))]
+        updateVertices(next)
+      }
+      marker.on('dragend', () => { const position = marker.getLngLat().wrap(); move(position.lng, position.lat) })
+      element.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+        event.preventDefault()
+        const step = event.shiftKey ? 0.0001 : 0.00001
+        move(point[0] + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0), point[1] + (event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0))
+        requestAnimationFrame(() => container.current?.querySelectorAll<HTMLButtonElement>('.zone-map-vertex')[index]?.focus())
       })
       return marker
     })
     return () => markers.forEach(marker => marker.remove())
-  }, [mode])
+  }, [ready, mode, vertices, disabled])
 
-  useEffect(() => {
-    const instance = map.current
-    if (!instance || !ready) return
-    if (mode === 'rectangle') instance.dragPan.disable()
-    else instance.dragPan.enable()
-    instance.getCanvas().style.cursor = mode === 'browse' ? '' : 'crosshair'
-    instance.getCanvas().style.touchAction = mode === 'rectangle' ? 'none' : ''
-    const vertices = mode === 'browse' ? boundary : points
-    const ring = (mode === 'polygon' || mode === 'adjust') && vertices.length >= 3 ? [...vertices, vertices[0]] : vertices
-    instance.getSource<mapboxgl.GeoJSONSource>('boundary')?.setData({
-      type: 'FeatureCollection',
-      features: [
-        ...vertices.map(coordinates => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates } })),
-        ...(ring.length >= 4 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }] :
-          ring.length >= 2 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: ring } }] : []),
-      ],
-    })
-  }, [ready, boundary, mode, points])
-
+  useEffect(() => () => searchRequest.current?.abort(), [])
   async function search() {
-    if (!query.trim() || !token) return
-    request.current?.abort()
+    if (!query.trim() || !mapboxToken || !ready) return
+    searchRequest.current?.abort()
     const controller = new AbortController()
-    request.current = controller
-    setMatches([]); setSearchStatus('Đang tìm…')
+    searchRequest.current = controller
+    const timeout = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 10000)
+    setSearching(true); setSearchError(''); setResults([])
     try {
-      const params = new URLSearchParams({ q: query.trim(), access_token: token, language: 'vi', limit: '5' })
-      const response = await fetch('https://api.mapbox.com/search/geocode/v6/forward?' + params, { signal: controller.signal })
-      if (!response.ok) throw new Error()
-      const result = await response.json() as { features: { id: string; properties: { full_address?: string; name: string }; geometry: { coordinates: Vertex } }[] }
+      const features = await geocode({ q: query.trim() }, controller.signal, 'forward')
       if (controller.signal.aborted) return
-      setMatches(result.features.map(f => ({ id: f.id, label: f.properties.full_address || f.properties.name, center: f.geometry.coordinates })))
-      setSearchStatus(result.features.length ? '' : 'Không tìm thấy. Thử tên đường hoặc địa chỉ gần đó.')
-    } catch { if (!controller.signal.aborted) setSearchStatus('Chưa tìm được địa điểm. Bạn có thể di chuyển bản đồ để khoanh vùng.') }
+      setResults(features)
+      if (!features.length) setSearchError('Không tìm thấy địa điểm phù hợp. Hãy thử tên hoặc địa chỉ khác.')
+    } catch (reason) {
+      if (!controller.signal.aborted) setSearchError((reason as Error).message)
+      else if (controller.signal.reason?.name === 'TimeoutError') setSearchError('Tìm kiếm quá lâu. Hãy thử lại.')
+    } finally {
+      window.clearTimeout(timeout)
+      if (searchRequest.current === controller) setSearching(false)
+    }
   }
-  return <section className="poi-location-picker zone-map-picker">
-    <h3>Phạm vi trên bản đồ</h3>
-    {!disabled && <div className="zone-search"><Field label="Tìm địa điểm"><input value={query} placeholder="Tên đường hoặc địa chỉ gần khu vực" onChange={e => { request.current?.abort(); setQuery(e.target.value); setMatches([]); setSearchStatus('') }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void search() } }} /></Field><button type="button" className="secondary-button" disabled={!ready || !query.trim()} onClick={() => void search()}>Tìm</button></div>}
-    {searchStatus && <small role="status">{searchStatus}</small>}
-    {matches.length > 0 && <ul className="zone-search-results">{matches.map(match => <li key={match.id}><button type="button" className="text-button" onClick={() => { map.current?.jumpTo({ center: match.center, zoom: 16 }); setQuery(match.label); setMatches([]) }}>{match.label}</button></li>)}</ul>}
-    {!disabled && <div className="admin-actions">
-      <button type="button" className="secondary-button" disabled={!ready} aria-pressed={mode === 'rectangle'} onClick={() => chooseMode('rectangle')}>Khoanh hình chữ nhật</button>
-      <button type="button" className="secondary-button" disabled={!ready} aria-pressed={mode === 'polygon'} onClick={() => chooseMode('polygon')}>Vẽ đường bao</button>
-      {boundary.length > 0 && mode === 'browse' && <button type="button" className="secondary-button" disabled={!ready} onClick={() => chooseMode('adjust')}>Chỉnh các đỉnh</button>}
-      {mode !== 'browse' && <button type="button" className="text-button" onClick={() => chooseMode('browse')}>Hủy vẽ</button>}
-    </div>}
-    {mode === 'rectangle' && <small role="status">Kéo trên bản đồ hoặc chạm lần lượt hai góc đối diện.</small>}
-    {mode === 'adjust' && <div className="admin-actions"><small>Kéo đỉnh cần chỉnh trên bản đồ.</small><button type="button" className="secondary-button" onClick={() => accept([...points, points[0]])}>Dùng đường bao</button></div>}
-    {mode === 'polygon' && <div className="admin-actions"><small>Chọn các đỉnh theo thứ tự quanh khu vực.</small><button type="button" className="text-button" disabled={!points.length} onClick={() => { setPoints(points.slice(0,-1)); setDrawError('') }}>Bỏ đỉnh cuối</button><button type="button" className="secondary-button" disabled={points.length < 3} onClick={() => accept([...points, points[0]])}>Dùng đường bao</button></div>}
-    {drawError && <p className="admin-error" role="alert">{drawError}</p>}
-    {mapError && <Notice>{mapError} Bạn có thể nhập đường bao trong mục Tọa độ nâng cao.</Notice>}
-    <div className="poi-location-map" ref={container} aria-label="Bản đồ khoanh khu vực" />
-    {mode === 'browse' && <small role="status">{boundary.length ? 'Đã chọn phạm vi khu vực.' : 'Chưa chọn phạm vi khu vực.'}</small>}
+  function showRegion() {
+    const bounds = ring.length >= 4 ? boundaryBounds(ring) : bbox
+    if (validBounds(bounds)) map.current?.fitBounds(bounds as [number, number, number, number], { padding: 70, maxZoom: 17 })
+  }
+
+  return <section className="zone-boundary-section" aria-label="Ranh giới khu vực">
+    <h3 className="zone-section-title"><span>2</span>Ranh giới khu vực</h3>
+    <p className="zone-section-description">Tìm địa điểm, vẽ vùng bao quanh và kéo các đỉnh để điều chỉnh.</p>
+    <div className="zone-map-search-row">
+      <div className="zone-map-search">
+        <Search size={17} aria-hidden="true" />
+        <input type="search" aria-label="Tìm địa chỉ hoặc địa danh trên bản đồ" placeholder="Tìm địa chỉ hoặc địa danh…" value={query} onChange={event => { searchRequest.current?.abort(); setSearching(false); setQuery(event.target.value); setResults([]); setSearchError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void search() } }} />
+        <button type="button" className="text-button" disabled={!query.trim() || searching || !ready} onClick={() => void search()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
+      </div>
+      <button type="button" className="secondary-button" disabled={!ready} onClick={showRegion}><Focus size={16} aria-hidden="true" />Xem toàn vùng</button>
+    </div>
+    {results.length > 0 && <ul className="zone-map-search-results" aria-label="Kết quả tìm địa danh">{results.map(result => <li key={result.id}><button type="button" onClick={() => { if (result.bbox?.length === 4) map.current?.fitBounds(result.bbox as [number, number, number, number], { padding: 60, maxZoom: 16 }); else map.current?.flyTo({ center: result.geometry.coordinates, zoom: 15 }); setQuery(result.properties.full_address || result.properties.name || query); setResults([]) }}><MapPin size={17} aria-hidden="true" /><span>{result.properties.full_address || result.properties.name}</span></button></li>)}</ul>}
+    {searchError && <Notice>{searchError}</Notice>}
+    <small>Tra cứu địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim.</small>
+    {error && <Notice>{error} Bạn vẫn có thể nhập tọa độ trong Thiết lập nâng cao.</Notice>}
+    <div className="zone-map-shell">
+      <div className="zone-boundary-map" ref={container} role="region" aria-label="Bản đồ ranh giới khu vực. Có thể nhập tọa độ trong Thiết lập nâng cao." />
+      <div className="zone-map-tools" aria-label="Công cụ ranh giới">
+        {!editing ? <>
+          <button type="button" disabled={!ready || disabled} onClick={() => start('draw')}><Pentagon size={16} aria-hidden="true" />Vẽ vùng</button>
+          <button type="button" disabled={!ready || disabled || Boolean(issue)} onClick={() => start('edit')}><Pencil size={16} aria-hidden="true" />Sửa ranh giới</button>
+          <button type="button" disabled={disabled || !boundary.length} title="Bỏ polygon, dùng khung tọa độ" aria-label="Bỏ polygon, dùng khung tọa độ" onClick={() => onChange([])}><Trash2 size={16} /></button>
+        </> : <>
+          <button type="button" disabled={disabled || !history.length} onClick={() => { setVertices(history[history.length - 1]); setHistory(previous => previous.slice(0, -1)) }}><Undo2 size={16} aria-hidden="true" />Hoàn tác</button>
+          <button type="button" className="zone-map-apply" disabled={disabled || Boolean(issue)} onClick={() => finish(true)}><Check size={16} aria-hidden="true" />Hoàn tất</button>
+          <button type="button" disabled={disabled} onClick={() => finish(false)}><X size={16} aria-hidden="true" />Hủy</button>
+        </>}
+      </div>
+      <div className="zone-map-hint" role="status"><MousePointer2 size={15} aria-hidden="true" />{mode === 'draw' ? `${vertices.length}/499 đỉnh · Bấm bản đồ để thêm điểm, rồi chọn Hoàn tất.` : mode === 'edit' ? 'Kéo các điểm trắng hoặc dùng phím mũi tên, rồi chọn Hoàn tất.' : boundary.length ? 'Chọn Sửa ranh giới để điều chỉnh các đỉnh.' : 'Đang dùng khung tọa độ. Chọn Vẽ vùng để tạo ranh giới riêng.'}</div>
+    </div>
+    {editing && vertices.length >= 3 && issue && <p className="admin-error" role="alert">{issue}</p>}
+    <div className="zone-map-stats" aria-live="polite">
+      <div><Pentagon size={20} aria-hidden="true" /><span><strong>{issue ? '—' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(area)} km²</strong><small>Diện tích ước tính</small></span></div>
+      <div><MapPin size={20} aria-hidden="true" /><span><strong>{issue ? '—' : inside} POI</strong><small>Nằm trong ranh giới</small></span></div>
+      <div><Pencil size={20} aria-hidden="true" /><span><strong>{editing ? vertices.length : Math.max(0, ring.length - 1)} điểm</strong><small>Đỉnh ranh giới</small></span></div>
+      <span className={`zone-map-valid${issue ? ' is-pending' : ''}`}>{issue ? <Info size={16} /> : <CheckCircle2 size={16} />}{issue ? 'Chưa hoàn tất' : 'Ranh giới hợp lệ'}</span>
+    </div>
   </section>
 }

@@ -10,6 +10,7 @@ import LanguageModal from './components/LanguageModal';
 import NearbyPOI from './components/NearbyPOI';
 import PreviewPOI from './components/PreviewPOI';
 import { TourEntry } from '@/screen/TourScreen/TourEntry';
+import { getLocalizedText } from '@/utils/localizedText';
 
 export default function HomeScreen() {
   const { t } = useTranslation();
@@ -59,13 +60,8 @@ export default function HomeScreen() {
     if (!homeSearch.trim()) return [];
     const query = homeSearch.toLowerCase().trim();
     return pois.filter((p) => {
-      let name = '';
-      if (typeof p.name === 'object' && p.name !== null) {
-        name = p.name[language] || '';
-      } else if (typeof p.name === 'string') {
-        name = p.name;
-      }
-      const address = typeof p.address === 'string' ? p.address : p.address[language] || '';
+      const name = getLocalizedText(p.name, language);
+      const address = getLocalizedText(p.address, language);
       return name.toLowerCase().includes(query) || address.toLowerCase().includes(query);
     });
   }, [homeSearch, language, pois]);

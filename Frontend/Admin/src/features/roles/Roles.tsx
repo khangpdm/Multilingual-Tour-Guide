@@ -1,5 +1,9 @@
+import { ListSearch } from '../../shared/ListSearch'
+import { matchesSearch } from '../../shared/search'
+import { AdminSelect } from '../../shared/AdminSelect'
 import { Search, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
+import { useConfirmation } from '../../shared/notifications'
 import { useState, type FormEvent } from 'react'
 import { useAdmin } from '../../admin/store'
 import { permissionGroupLabels, permissionGroups, permissionLabels, type Permission, type Role } from '../../admin/types'
@@ -7,24 +11,28 @@ import { CrudDialog, Empty, Field, Heading } from '../../shared/ui'
 import './roles.css'
 
 export function Roles() {
+  const confirmAction = useConfirmation()
   const { data, user, can, level, mutate, busy, capabilities, mode } = useAdmin()
   const [draft, setDraft] = useState<Role | null>(null)
   const [creating, setCreating] = useState(false)
 
+  const [roleQuery, setRoleQuery] = useState('')
+  const roles = data.roles.filter(role => role.role_id !== 'local_admin')
+  const visibleRoles = roles.filter(role => matchesSearch(roleQuery, role.name, role.role_id))
   const [selectedId, setSelectedId] = useState('')
   const [search, setSearch] = useState('')
   const [module, setModule] = useState('')
-  const selected = data.roles.find(role => role.role_id === selectedId) ?? data.roles[0]
+  const selected = roles.find(role => role.role_id === selectedId) ?? roles[0]
   const edited = !creating && draft?.role_id === selected?.role_id ? draft : null
 
-  function selectRole(role: Role) {
-    if (edited && !window.confirm('Bỏ thay đổi quyền chưa lưu?')) return
+  async function selectRole(role: Role) {
+    if (edited && !await confirmAction('Bỏ thay đổi quyền chưa lưu?')) return
     setSelectedId(role.role_id)
     setDraft(null)
   }
 
-  function openCreate() {
-    if (edited && !window.confirm('Bỏ thay đổi quyền chưa lưu?')) return
+  async function openCreate() {
+    if (edited && !await confirmAction('Bỏ thay đổi quyền chưa lưu?')) return
     setCreating(true)
     setDraft({ role_id: '', name: '', level: 1, permissions: [], is_system: false })
   }
@@ -111,9 +119,11 @@ export function Roles() {
       </div>
       <div className="roles-layout">
         <aside className="panel roles-sidebar" aria-labelledby="roles-list-title">
-          <h2 id="roles-list-title">Vai trò · {data.roles.length}</h2>
+          <h2 id="roles-list-title">Vai trò · {roles.length}</h2>
+          <ListSearch value={roleQuery} onChange={setRoleQuery} placeholder="Tìm vai trò…" />
+          {!visibleRoles.length && <Empty text="Không tìm thấy vai trò." />}
           <div className="roles-options">
-            {data.roles.map(role => (
+            {visibleRoles.map(role => (
               <button
                 key={role.role_id}
                 type="button"
@@ -140,10 +150,10 @@ export function Roles() {
                   <input type="search" placeholder="Tên, mô tả hoặc module…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />
                 </label>
                 <Field label="Module">
-                  <select value={module} onChange={event => setModule(event.target.value)}>
+                  <AdminSelect value={module} onValueChange={selectedValue => setModule(selectedValue)}>
                     <option value="">Tất cả module</option>
                     {groups.map(([group]) => <option key={group} value={group}>{permissionGroupLabels[group]}</option>)}
-                  </select>
+                  </AdminSelect>
                 </Field>
               </div>
               <div className="roles-groups">
@@ -164,7 +174,7 @@ export function Roles() {
           <form className="admin-form" onSubmit={save}>
             <Field label="Mã vai trò"><input required pattern="[a-z][a-z0-9_]{2,31}" value={draft.role_id} onChange={event => setDraft({ ...draft, role_id: event.target.value })} /></Field>
             <Field label="Tên vai trò"><input required value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></Field>
-            <Field label="Cấp"><select value={draft.level} onChange={event => setDraft({ ...draft, level: Number(event.target.value) })}>{[1, 2].filter(value => user?.role_id === 'super_admin' || value < level).map(value => <option key={value}>{value}</option>)}</select></Field>
+            <Field label="Cấp"><AdminSelect value={draft.level} onValueChange={selectedValue => setDraft({ ...draft, level: Number(selectedValue) })}>{[1, 2].filter(value => user?.role_id === 'super_admin' || value < level).map(value => <option key={value}>{value}</option>)}</AdminSelect></Field>
             <div className="roles-groups">{permissionList(draft, groups, true)}</div>
             <button type="submit" className="primary-button" disabled={busy}>Lưu quyền</button>
           </form>

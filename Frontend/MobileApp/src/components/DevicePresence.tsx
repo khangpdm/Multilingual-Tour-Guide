@@ -9,7 +9,8 @@ let installationPromise: Promise<string> | undefined;
 function installationId(): Promise<string> {
   installationPromise ??= (async () => {
     const stored = await AsyncStorage.getItem('mobile-installation-id');
-    if (stored) return stored;
+    if (stored && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(stored))
+      return stored;
     const created = Crypto.randomUUID();
     await AsyncStorage.setItem('mobile-installation-id', created);
     return created;
@@ -25,11 +26,17 @@ export function DevicePresence() {
     let disposed = false;
     let pending = false;
     const sendHeartbeat = async () => {
-      if (disposed || pending || AppState.currentState !== 'active') return;
+      // currentState can be null while the native startup state is being read.
+      if (
+        disposed ||
+        pending ||
+        (AppState.currentState != null && AppState.currentState !== 'active')
+      )
+        return;
       pending = true;
       try {
         const identifier = await installationId();
-        if (!disposed && AppState.currentState === 'active') {
+        if (!disposed && (AppState.currentState == null || AppState.currentState === 'active')) {
           await httpPost('/mobile/heartbeat', { installation_id: identifier });
         }
       } catch {

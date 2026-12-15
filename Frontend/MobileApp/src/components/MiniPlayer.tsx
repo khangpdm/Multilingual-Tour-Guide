@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -27,11 +28,7 @@ export default function MiniPlayer() {
 
   const currentPOI = pois.find((poi) => poi.id === playingPOIId);
 
-  const poiName = currentPOI
-    ? typeof currentPOI.name === 'string'
-      ? currentPOI.name
-      : (currentPOI.name?.[language] ?? currentPOI.name?.vi ?? currentPOI.name?.en ?? playingPOIId)
-    : playingPOIId;
+  const poiName = getLocalizedText(currentPOI?.name, language) || playingPOIId;
 
   const progress = Math.max(0, Math.min(100, playerProgress));
 

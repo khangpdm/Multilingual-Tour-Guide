@@ -17,8 +17,24 @@ from app.modules.pois.readiness import readiness
 from app.modules.pois.versioning import check_version, expected_version
 from app.modules.zones.geometry import contains
 from app.schemas.base import validate_input
+from app.services.admin_translation import translate_script
 
 router = APIRouter()
+
+
+@router.post('/admin/pois/{poi_id}/content/{locale}/translate')
+def translate_content(poi_id: str, locale: str, version=Depends(expected_version), user=Depends(require('poi.edit'))):
+    poi = get_record('pois', poi_id)
+    check_version(poi, version)
+    language = database.fetch_one('languages', {'code': locale, 'is_active': True})
+    if locale == 'en' or not language:
+        fail(422, 'TRANSLATION_LANGUAGE', 'Chọn một ngôn ngữ đang bật khác tiếng Anh.')
+    source = (poi.get('content', {}).get('en', {}).get('text') or '').strip()
+    if not source or len(source) > 5000:
+        fail(422, 'TRANSLATION_SOURCE', 'Lưu kịch bản tiếng Anh từ 1 đến 5.000 ký tự trước khi dịch.')
+    text = translate_script(source, locale)
+    check_version(get_record('pois', poi_id), version)
+    return {'text': text, 'source_version': version}
 
 
 def poi_public(document):
@@ -114,6 +130,8 @@ def create_poi(body: PoiCreate, background: BackgroundTasks, user=Depends(requir
             fail(422, "GLOBAL_GEOFENCE", "Geofence radius is configured globally by an administrator.")
         poi_id = identifier("poi")
         document = {"_id": poi_id, "poi_id": poi_id, **body.model_dump(exclude={"content", "location"}), "geofence_radius_m": radius, "location": {"type": "Point", "coordinates": [body.location.lng, body.location.lat]}, "content": {locale: content_document(content, locale) for locale, content in body.content.items()}, "status": "active", "is_archived": False, "content_version": 1, "qr_code": secrets.token_hex(12), "images": [], "cover_image": None, "created_at": now(), "updated_at": now(), "last_modified_by": user["user_id"]}
+        if body.administrative_address is not None:
+            document["content"]["en"]["address"] = body.administrative_address.display() or None
         database.insert_record("pois", document)
         tasks = enqueue(document, ["en"], user, background)
         audit(user, "poi.create", poi_id, None, document)
@@ -126,12 +144,16 @@ def edit_poi(poi_id: str, body: PoiPatch, background: BackgroundTasks, version=D
         existing = editable_poi(poi_id, version)
         changes = body.model_dump(exclude_unset=True)
         longitude, latitude = existing["location"]["coordinates"]
-        merged = {field: existing[field] for field in PoiFields.model_fields if field != "location"}
+        merged = {field: existing[field] for field in PoiFields.model_fields if field != "location" and field in existing}
         fields = validate_input(PoiFields, {**merged, "location": {"lng": longitude, "lat": latitude}, **changes})
         if "geofence_radius_m" in changes and changes["geofence_radius_m"] != existing["geofence_radius_m"]:
             fail(403, "GLOBAL_GEOFENCE", "Use the administrator global geofence configuration.")
         validate_zone(fields.zone_id, fields.location)
         changes = {**fields.model_dump(exclude={"location"}), "location": {"type": "Point", "coordinates": [fields.location.lng, fields.location.lat]}, "last_modified_by": user["user_id"]}
+        if "administrative_address" in body.model_fields_set and fields.administrative_address is not None:
+            previous = existing.get("content", {}).get("en")
+            if previous:
+                changes["content.en"] = {**previous, "address": fields.administrative_address.display() or None}
         after = update_record("pois", poi_id, changes, user, "poi.update")
         tasks = enqueue(after, ["en"], user, background)
         return {"poi": poi_public(after), "tasks_created": tasks}
@@ -155,7 +177,11 @@ def edit_content(poi_id: str, locale: str, body: ContentPatch, background: Backg
                 if error.status_code != 404:
                     raise
                 content.update(audio_url=None, audio_sha256=None, audio_source=None)
-        after = update_record("pois", poi_id, {"content." + locale: content, "last_modified_by": user["user_id"]}, user, "poi.content_edit")
+        changes = {"content." + locale: content, "last_modified_by": user["user_id"]}
+        if locale == "en" and fields.address != previous.get("address"):
+            # Legacy clients may still edit a free-text address without administrative codes.
+            changes["administrative_address"] = None
+        after = update_record("pois", poi_id, changes, user, "poi.content_edit")
         tasks = enqueue(after, ["en", locale], user, background) if not after.get("is_archived") else []
         return {**poi_public(after), "tasks_created": tasks}
 
@@ -225,7 +251,7 @@ def restore_version(poi_id: str, source_version: int, background: BackgroundTask
                     if hashlib.sha256(path.read_bytes()).hexdigest() != content.get("audio_sha256"):
                         fail(409, "ASSET_CHANGED", "Saved audio checksum no longer matches its asset.")
             changes = {key: previous[key] for key in ("category", "zone_id", "location", "images", "cover_image")}
-            changes.update(priority=previous.get("priority", 0), geofence_radius_m=radius_setting(), last_modified_by=user["user_id"])
+            changes.update(priority=previous.get("priority", 0), geofence_radius_m=radius_setting(), last_modified_by=user["user_id"], administrative_address=previous.get("administrative_address"))
             changes["content"] = previous["content"]
             after = update_record("pois", poi_id, changes, user, "poi.version_restore")
             cursor.execute("UPDATE audio_tasks SET state='CANCELLED',finished_at=UTC_TIMESTAMP(3) WHERE poi_id=%s AND state IN ('QUEUED','PROCESSING')", (poi_id,))

@@ -1,3 +1,4 @@
+import { getLocalizedText } from '@/utils/localizedText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StatusBar } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
@@ -90,9 +91,7 @@ export default function QRScanScreen() {
       }
       if (generation !== generationRef.current) return;
       setPoiList((current) => [...current.filter((item) => item.id !== poi.id), poi]);
-      setScannedLabel(
-        typeof poi.name === 'string' ? poi.name : poi.name[language] || poi.name.en || ''
-      );
+      setScannedLabel(getLocalizedText(poi.name, language));
       setState('success');
 
       timerRef.current = setTimeout(() => {

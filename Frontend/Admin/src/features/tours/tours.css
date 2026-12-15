@@ -2,14 +2,18 @@
 .tour-filters > * { max-width: 100%; }
 .tour-filters > input { width: min(100%, 300px); }
 .tour-form fieldset { min-width: 0; }
+.tour-form { border: 0; box-shadow: none; padding: 0; }
+.tour-description-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(180px, 1fr); gap: 18px; }
+.tour-order-actions .admin-select-trigger { min-width: 100px; }
+.tour-editor-columns > .tour-map-preview { position: sticky; top: 12px; background: linear-gradient(150deg, #f2f8f5, #fff); }
+.tour-editor-columns .tour-map { min-height: 360px; }
+.tour-sequence .tour-picker { background: #f4f8fa; border-style: dashed; }
 .tour-table-name, .tour-workflow, .tour-map-preview h3 { display: flex; align-items: center; gap: 10px; }
 .tour-table-name svg, .tour-workflow > svg { color: var(--primary-dark); flex: none; }
 .tour-workflow { padding: 12px 14px; border-radius: 12px; background: var(--surface-muted); margin-bottom: 14px; }
 .tour-workflow > div { flex: 1; }
 .tour-workflow small { display: block; margin-top: 3px; color: var(--muted-foreground); }
-.tour-extra { border: 1px solid var(--border); border-radius: 12px; margin: 12px 0; padding: 12px; }
-.tour-extra summary { cursor: pointer; font-weight: 650; }
-.tour-extra > .form-grid { margin-top: 12px; }
+.tour-extra { margin: 12px 0; }
 .tour-editor-columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; gap: 14px; margin: 12px 0; }
 .tour-picker { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 14px; }
 .tour-picker ul { display: grid; list-style: none; padding: 0; margin: 8px 0; max-height: 180px; overflow: auto; }
@@ -37,6 +41,9 @@
 .tour-map-marker { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid white; border-radius: 50%; background: #134e45; color: white; font-weight: 800; box-shadow: 0 2px 6px #0004; }
 @media (max-width: 760px) {
   .tour-editor-columns { grid-template-columns: minmax(0, 1fr); }
+  .tour-description-grid { grid-template-columns: minmax(0, 1fr); }
+  .tour-stop-row { align-items: flex-start; flex-wrap: wrap; }
+  .tour-stop-name { flex-basis: 100%; }
 }
 @media (max-width: 600px) {
   .tour-filters > * { flex: 1 1 100%; }

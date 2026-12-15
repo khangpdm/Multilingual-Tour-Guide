@@ -1,24 +1,31 @@
 import { toast } from 'sonner'
+import { useConfirmation } from '../../shared/notifications'
 import { useEffect, useState } from 'react'
+import { ImageSourceField, useImageSource } from '../../shared/ImageSourceField'
 import { api, apiBase, apiFetch, ApiError, assetUrl, responseError } from '../../admin/api'
 import { poiName, useAdmin } from '../../admin/store'
 import type { Poi } from '../../admin/types'
 import { Empty, Field, Notice, saveBlob } from '../../shared/ui'
 
+const maxPoiImages = 10
+
 export function PoiImages({ poi }: { poi: Poi }) {
+  const confirmAction = useConfirmation()
   const { can, mode, busy, mutate } = useAdmin()
   const [unavailableImages, setUnavailableImages] = useState<string[]>([])
-
   const editable = can('poi.edit') && poi.status !== 'archived' && mode === 'live'
-  async function upload(file?: File) {
-    if (!file) return
-    try {
-      if (file.size > 5 * 1024 * 1024) throw new Error('Ảnh tối đa 5 MB.')
-      const body = new FormData(); body.set('file', file)
-      await mutate({ permission: 'poi.edit', path: `/admin/pois/${poi.poi_id}/images`, body, action: 'poi.image_add', target: poi.poi_id, version: poi.content_version, demo: state => state })
-      toast.success('Đã tải ảnh. Ảnh đầu tiên được chọn làm đại diện; có thể đổi bên dưới.')
-    } catch (error) { toast.error((error as Error).message) }
+  const imagesFull = poi.images.length >= maxPoiImages
+  const source = useImageSource({ disabled: !editable || busy || imagesFull, sourceKey: poi.poi_id, upload: saveImage })
+  const imageBusy = busy || source.pending !== null
+
+  async function saveImage(image: File | string) {
+    const body = typeof image === 'string' ? { url: image } : new FormData()
+    if (body instanceof FormData && typeof image !== 'string') body.set('file', image)
+    const path = `/admin/pois/${poi.poi_id}/images${typeof image === 'string' ? '/from-url' : ''}`
+    await mutate({ permission: 'poi.edit', path, body, action: 'poi.image_add', target: poi.poi_id, version: poi.content_version, demo: state => state })
+    toast.success('Đã thêm ảnh.')
   }
+
   async function order(images: string[], cover_image: string | null) {
     try {
       await mutate({ permission: 'poi.edit', path: `/admin/pois/${poi.poi_id}/images`, method: 'PUT', body: { images, cover_image }, action: 'poi.images_order', target: poi.poi_id, version: poi.content_version, demo: state => state })
@@ -32,22 +39,21 @@ export function PoiImages({ poi }: { poi: Poi }) {
     void order(images, poi.cover_image || images[0])
   }
   async function remove(image: string) {
-    if (!window.confirm('Gỡ ảnh khỏi POI? Bản snapshot offline đã tạo không bị xóa.')) return
+    if (!await confirmAction('Gỡ ảnh khỏi POI? Bản snapshot offline đã tạo không bị xóa.')) return
     try {
       await mutate({ permission: 'poi.edit', path: `/admin/pois/${poi.poi_id}/images/${encodeURIComponent(image.split('/').pop() || '')}`, method: 'DELETE', action: 'poi.image_remove', target: poi.poi_id, version: poi.content_version, demo: state => state })
       toast.success('Đã gỡ ảnh khỏi địa điểm.')
     } catch (error) { toast.error((error as Error).message) }
   }
-  return <div className="admin-form">
-    
-    <p>{poi.images.length}/10 ảnh · Ảnh đại diện xuất hiện trên thẻ địa điểm và bản xem trước.</p>
-    {editable && <Field label="Thêm ảnh JPG PNG WebP tối đa 5 MB"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || poi.images.length >= 10} onChange={event => { void upload(event.target.files?.[0]); event.target.value = '' }} /></Field>}
+  return <div className="admin-form" onPaste={source.paste}>
+    <p>{poi.images.length}/{maxPoiImages} ảnh · Ảnh đại diện xuất hiện trên thẻ địa điểm và bản xem trước.</p>
+    {editable && <ImageSourceField label="Thêm ảnh" source={source} hint={imagesFull ? 'Đã đạt giới hạn ảnh.' : undefined} />}
     <div className="admin-image-grid">{poi.images.map((image, index) => <figure key={image} className={image === poi.cover_image ? 'cover-selected' : ''}>
       {unavailableImages.includes(image)
         ? <Notice>Không tải được ảnh này. Bạn có thể gỡ ảnh và tải lại file gốc.</Notice>
         : <img src={assetUrl(image)} alt={`${poiName(poi)} - ảnh ${index + 1}`} onError={() => setUnavailableImages(previous => [...previous, image])} />}
       <figcaption>{image === poi.cover_image ? 'Ảnh đại diện' : `Ảnh ${index + 1}`}</figcaption>
-      {editable && <div className="admin-actions"><button className="text-button" disabled={busy || image === poi.cover_image} onClick={() => void order(poi.images, image)}>Đặt đại diện</button><button className="text-button" aria-label={`Đưa ảnh ${index + 1} lên trước`} disabled={busy || index === 0} onClick={() => move(index, -1)}>←</button><button className="text-button" aria-label={`Đưa ảnh ${index + 1} ra sau`} disabled={busy || index === poi.images.length - 1} onClick={() => move(index, 1)}>→</button><button className="text-button" disabled={busy} onClick={() => void remove(image)}>Gỡ ảnh</button></div>}
+      {editable && <div className="admin-actions"><button className="text-button" disabled={imageBusy || image === poi.cover_image} onClick={() => void order(poi.images, image)}>Đặt đại diện</button><button className="text-button" aria-label={`Đưa ảnh ${index + 1} lên trước`} disabled={imageBusy || index === 0} onClick={() => move(index, -1)}>←</button><button className="text-button" aria-label={`Đưa ảnh ${index + 1} ra sau`} disabled={imageBusy || index === poi.images.length - 1} onClick={() => move(index, 1)}>→</button><button className="text-button" disabled={imageBusy} onClick={() => void remove(image)}>Gỡ ảnh</button></div>}
     </figure>)}</div>
     {!poi.images.length && <Empty text="Chưa có ảnh. Tải ảnh đầu tiên để chọn ảnh đại diện." />}
   </div>

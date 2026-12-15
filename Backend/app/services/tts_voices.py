@@ -1,6 +1,6 @@
 EDGE_VOICES = {
     "en": "en-US-AriaNeural",
-    "vi": "vi-VN-HoaiMyNeural",
+    "vi": "vi-VN-HoaiMyNeural", 
     "ja": "ja-JP-NanamiNeural",
     "ko": "ko-KR-SunHiNeural",
     "zh": "zh-CN-XiaoxiaoNeural",

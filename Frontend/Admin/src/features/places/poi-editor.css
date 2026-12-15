@@ -1,0 +1,41 @@
+.crud-dialog.dialog-wide.poi-editor-dialog, .crud-dialog.dialog-wide.tour-editor-dialog { width: min(1240px, calc(100vw - 32px)); }
+.crud-dialog .poi-editor-panel { border: 0; box-shadow: none; padding: 0; }
+.editor-intro { display: flex; gap: 14px; align-items: center; padding: 18px 20px; border: 1px solid #d2e9e1; border-radius: 16px; background: linear-gradient(110deg, #edf8f2, #f7fafb); margin-bottom: 20px; }
+.editor-intro h3 { margin: 0 0 5px; font-size: 19px; }
+.editor-intro p, .editor-section-heading p { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
+.editor-intro-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: #d7ede3; color: var(--primary-dark); flex: none; }
+.poi-editor-grid { display: grid; grid-template-columns: minmax(250px, .72fr) minmax(0, 1.4fr); align-items: start; gap: 20px; }
+.editor-section { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card, #fff); }
+.editor-section-heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.editor-section-heading > span { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: #e7f3ef; color: #006c55; font-size: 12px; font-weight: 750; }
+.editor-section-heading h3 { margin: 1px 0 4px; font-size: 16px; }
+.editor-section-heading p { font-size: 12px; }
+.poi-editor-form .field { margin-bottom: 15px; }
+.poi-radius-note { display: flex; gap: 12px; align-items: center; padding: 14px; margin: 10px 0 18px; border-radius: 12px; background: var(--surface-muted); }
+.poi-radius-note > strong { font-size: 22px; color: var(--primary-dark); white-space: nowrap; }
+.poi-radius-note small { display: block; margin-top: 4px; color: var(--muted-foreground); }
+.poi-position-section .poi-location-picker { padding: 0; border: 0; margin: 0 0 18px; }
+.poi-position-section .poi-location-picker > h3, .poi-position-section .poi-location-picker > p:first-of-type { display: none; }
+.poi-position-section .poi-location-map { height: 340px; }
+.poi-location-picker .filter-row > input { flex: 1; min-width: 160px; width: auto; }
+.poi-copy-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
+.vietnam-address-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.vietnam-address-fields > :nth-child(3), .address-lookup-status { grid-column: 1 / -1; }
+.address-lookup-status { margin: 4px 0 8px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
+.address-lookup-status[aria-busy="true"] { color: var(--primary-dark); }
+.poi-content-section { margin-top: 20px; }
+.editor-save-bar { position: sticky; bottom: -20px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 16px 0; margin-top: 20px; background: var(--card, #fff); border-top: 1px solid var(--border); }
+.editor-save-bar > div { flex: 1; min-width: 0; }
+.editor-save-bar small { display: block; color: var(--muted-foreground); margin-top: 5px; font-size: 12px; }
+.editor-save-bar button { flex-shrink: 0; }
+.poi-search-results { list-style: none; padding: 0; max-height: 180px; overflow: auto; }
+.poi-search-results button { width: 100%; text-align: left; padding: 10px; }
+@media (max-width: 850px) { .poi-editor-grid, .poi-copy-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  .crud-dialog.dialog-wide.poi-editor-dialog, .crud-dialog.dialog-wide.tour-editor-dialog { width: calc(100vw - 16px); }
+  .editor-section { padding: 14px; }
+  .vietnam-address-fields { grid-template-columns: minmax(0, 1fr); }
+  .editor-save-bar { flex-wrap: wrap; bottom: -12px; }
+  .editor-save-bar > div { flex-basis: 100%; }
+  .editor-save-bar > button { flex: 1; }
+}

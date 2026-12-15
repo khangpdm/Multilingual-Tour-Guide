@@ -110,7 +110,7 @@ The UI does not invent analytics data. Offline manifests are now versioned snaps
 
 1. Login/refresh/logout, expired session, invalid and expired invitation tokens.
 2. View-only roles cannot mutate; POI Manager cannot invite or regenerate audio.
-3. Create an unpublished POI with Vietnamese content and radius 10-200 m. Add a cover image and MP3, check the preview, publish, unpublish with a reason, and archive. Incomplete publication must fail on both UI and API. Archived POIs remain read-only.
+3. Create an unpublished POI with Vietnamese content and radius 10-500 m. Add a cover image and MP3, check the preview, publish, unpublish with a reason, and archive. Incomplete publication must fail on both UI and API. Archived POIs remain read-only.
 4. Edit a locale, preserve uploaded audio, upload MP3 <=15 MB, regenerate with
    explicit overwrite options; inspect polling updates and duplicate-task handling.
 5. Upload JPG/PNG/WebP <=5 MB, max 10 files, and remove an image.
@@ -124,3 +124,10 @@ The UI does not invent analytics data. Offline manifests are now versioned snaps
 12. Create an offline release, download common/language ZIPs, verify manifests and checksums, publish a new version and withdraw it. Editing source data before publication must reject the stale release. Unsupported legacy screens are not acceptance criteria for the local role.
 
 Existing legacy stylesheet optimizer warnings are independent of these screens.
+
+POI location/address editing and deployment requirements: [POI_ADDRESS.md](../../Backend/POI_ADDRESS.md).
+Mobile installation dashboard metrics and API URL setup: [MOBILE_PRESENCE.md](../../Backend/MOBILE_PRESENCE.md).
+
+List pages support text search (including accent-insensitive search in the newly
+added filters). Account summaries and role selection omit the internal
+`local_admin` role; existing accounts and database permissions are retained.
