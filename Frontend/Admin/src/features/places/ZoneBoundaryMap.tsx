@@ -5,11 +5,12 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import { Notice } from '../../shared/ui'
 import type { Poi } from '../../admin/types'
 import { poiName } from '../../admin/store'
+import { geocode, type GeocodeFeature } from './administrativeAddress'
 import { locationInZone, validLocation } from './location'
 import { boundaryAreaKm2, boundaryBounds, boundaryError, boundsRing, validBounds, type Vertex } from './zoneGeometry'
 
 type Props = { bbox: number[]; boundary: Vertex[]; pois: Poi[]; disabled: boolean; onChange: (boundary: Vertex[]) => void; onEditingChange: (editing: boolean) => void }
-type SearchResult = { id: string; geometry: { coordinates: Vertex }; properties: { full_address?: string; name?: string; place_formatted?: string }; bbox?: number[] }
+type SearchResult = GeocodeFeature & { bbox?: number[] }
 const environment = (import.meta as ImportMeta & { env: Record<string, string> }).env
 const mapboxToken = environment.VITE_MAPBOX_ACCESS_TOKEN?.trim()
 
@@ -160,15 +161,10 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
     const timeout = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 10000)
     setSearching(true); setSearchError(''); setResults([])
     try {
-      const params = new URLSearchParams({ q: query.trim(), access_token: mapboxToken, language: 'vi', limit: '5' })
-      const center = map.current?.getCenter()
-      if (center) params.set('proximity', `${center.lng},${center.lat}`)
-      const response = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`, { signal: controller.signal })
-      if (!response.ok) throw new Error('Không tìm được địa chỉ lúc này. Bạn có thể di chuyển bản đồ để chọn vùng.')
-      const data = await response.json() as { features: SearchResult[] }
+      const features = await geocode({ q: query.trim() }, controller.signal, 'forward')
       if (controller.signal.aborted) return
-      setResults(data.features)
-      if (!data.features.length) setSearchError('Không tìm thấy địa điểm phù hợp. Hãy thử tên hoặc địa chỉ khác.')
+      setResults(features)
+      if (!features.length) setSearchError('Không tìm thấy địa điểm phù hợp. Hãy thử tên hoặc địa chỉ khác.')
     } catch (reason) {
       if (!controller.signal.aborted) setSearchError((reason as Error).message)
       else if (controller.signal.reason?.name === 'TimeoutError') setSearchError('Tìm kiếm quá lâu. Hãy thử lại.')
@@ -193,8 +189,9 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
       </div>
       <button type="button" className="secondary-button" disabled={!ready} onClick={showRegion}><Focus size={16} aria-hidden="true" />Xem toàn vùng</button>
     </div>
-    {results.length > 0 && <ul className="zone-map-search-results" aria-label="Kết quả tìm địa danh">{results.map(result => <li key={result.id}><button type="button" onClick={() => { if (result.bbox?.length === 4) map.current?.fitBounds(result.bbox as [number, number, number, number], { padding: 60, maxZoom: 16 }); else map.current?.flyTo({ center: result.geometry.coordinates, zoom: 15 }); setQuery(result.properties.full_address || result.properties.name || query); setResults([]) }}><MapPin size={17} aria-hidden="true" /><span>{result.properties.full_address || [result.properties.name, result.properties.place_formatted].filter(Boolean).join(', ')}</span></button></li>)}</ul>}
+    {results.length > 0 && <ul className="zone-map-search-results" aria-label="Kết quả tìm địa danh">{results.map(result => <li key={result.id}><button type="button" onClick={() => { if (result.bbox?.length === 4) map.current?.fitBounds(result.bbox as [number, number, number, number], { padding: 60, maxZoom: 16 }); else map.current?.flyTo({ center: result.geometry.coordinates, zoom: 15 }); setQuery(result.properties.full_address || result.properties.name || query); setResults([]) }}><MapPin size={17} aria-hidden="true" /><span>{result.properties.full_address || result.properties.name}</span></button></li>)}</ul>}
     {searchError && <Notice>{searchError}</Notice>}
+    <small>Tra cứu địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim.</small>
     {error && <Notice>{error} Bạn vẫn có thể nhập tọa độ trong Thiết lập nâng cao.</Notice>}
     <div className="zone-map-shell">
       <div className="zone-boundary-map" ref={container} role="region" aria-label="Bản đồ ranh giới khu vực. Có thể nhập tọa độ trong Thiết lập nâng cao." />

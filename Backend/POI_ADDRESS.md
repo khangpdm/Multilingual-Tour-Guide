@@ -1,29 +1,56 @@
 # POI administrative address
 
-## Data and matching
+## Provider, usage policy and configuration
 
-- Existing Mapbox Geocoding v6 supplies coordinate reverse lookup and explicit
-  address search. Both send `permanent=true` because selected coordinates and
-  names may be stored with the POI. No temporary result is persisted.
-- Use only a public `pk.` token in `VITE_MAPBOX_ACCESS_TOKEN`; never a secret `sk.`
-  token. The Mapbox account must meet permanent-geocoding requirements (valid
-  payment method or an eligible enterprise contract). Configure permitted URLs
-  for the Admin deployment. Provider 401/403/429 or network failures are surfaced
-  with a manual-selection fallback; do not remove `permanent=true` to bypass them.
-- Terms and API reference: https://docs.mapbox.com/api/search/geocoding/
-- The current administrative catalog is https://provinces.open-api.vn/api/v2/.
-  This is the post-July-2025 catalog already used by Admin; it is a third-party
-  directory, not a new official boundary source. Do not use `/api/v1/` here.
-- Province names match exactly after accent, spacing and administrative-prefix
-  normalization. Wards match only within that province. Ambiguous matches are
-  rejected. Mapbox locality is not inherently a ward: only names explicitly
-  beginning with Phuong, Xa or Dac khu (in Vietnamese) are eligible. District and
-  neighborhood fields are never substituted for wards. No guessed merger aliases
-  or fuzzy matching are used. Legacy/unmatched names remain a manual choice.
-- At verification time Mapbox returned HTTP 429 for a sample reverse request.
-  Catalog loads and manual selections worked; successful reverse results and race
-  conditions are covered by deterministic tests. Provider coverage is not a
-  guarantee of current boundary accuracy, so the UI asks the editor to verify.
+The map still uses Mapbox, but POI reverse lookup and explicit address search
+(including the zone editor) now call authenticated backend endpoints:
+
+- `GET /admin/geocoding/reverse?lat=...&lng=...`
+- `GET /admin/geocoding/search?q=...`
+
+Both require `poi.view`. The backend uses Nominatim/OpenStreetMap; no geocoding
+API key or Mapbox payment method is required. The public Nominatim service is
+only suitable for light usage, has no availability guarantee, and requires:
+https://operations.osmfoundation.org/policies/nominatim/
+
+- Maximum one upstream request per second across all users. A MySQL named lock
+  serializes calls across workers/instances sharing this database; a persistent
+  gate spaces requests by at least 1.1 seconds. Busy callers receive a readable
+  retry message. Provider failures set a shared cooldown (at least 60 seconds for
+  HTTP errors, honoring numeric Retry-After up to 1 hour). No automatic retries.
+- Persistent seven-day MySQL result cache, including empty matches. Repeated
+  identical queries/coordinates use cache without consuming a provider request.
+- Identifying User-Agent, explicit user actions only (search button/Enter;
+  no autocomplete, background scans, bulk geocoding or periodic calls).
+- Visible attribution/link to OpenStreetMap and ODbL. Storing results is allowed
+  subject to ODbL obligations; retain attribution when sharing/exporting derived
+  address datasets and assess share-alike obligations for substantial extracts.
+
+Backend `.env` options: `NOMINATIM_ENABLED` (default true),
+`NOMINATIM_BASE_URL` (HTTPS; default https://nominatim.openstreetmap.org),
+`NOMINATIM_USER_AGENT` (identifies this project; add an operator contact in deploy).
+Restart backend after changes. Operators can disable/switch the provider without
+releasing a new frontend. For larger deployments use a compatible dedicated or
+self-hosted Nominatim instance. Instances of this app must share the database/rate
+gate; independent databases must not independently consume the same public quota.
+`VITE_MAPBOX_ACCESS_TOKEN` remains a public pk. token for map rendering only.
+
+## Matching
+
+The existing https://provinces.open-api.vn/api/v2/ catalog supplies current
+province/ward IDs. This is a third-party directory, not an official boundary
+source. Do not use the pre-July-2025 `/api/v1/` directory.
+
+Nominatim state/city determines province candidates. Only suburb/quarter/village/
+municipality names explicitly prefixed Phuong, Xa or Dac khu in Vietnamese are
+ward candidates; district/county/neighbourhood fields are excluded. Ambiguous
+ward candidates are rejected. Frontend then matches exact normalized names
+within the selected province. No guessed merger aliases or fuzzy matches.
+Province-only/unmatched/error results leave the ward unselected for manual input.
+
+The sample coordinates 10.780369,106.699167 returned Phuong Sai Gon, Thanh pho Ho
+Chi Minh from Nominatim during verification. Coverage can still be stale after
+administrative changes; editors must verify before saving.
 
 ## Editing and persistence
 
@@ -52,7 +79,8 @@ against stale province changes. Unmount aborts requests/timers.
 
 ## Migration
 
-The normal backend initializer adds `poi.administrative_address JSON NULL`
+The normal backend initializer creates `admin_geocoding_cache` (cache key, JSON
+payload, expiry) and adds `poi.administrative_address JSON NULL`
 idempotently. Fresh-install SQL schemas include it too. Restart backend before
 using the updated Admin. Existing records remain valid with null metadata; no
 backfill or destructive migration is required. The column has also been ensured
@@ -62,7 +90,7 @@ in the current local DB, with the POI row count unchanged.
 
 ```powershell
 # Backend
-.venv/Scripts/python.exe -m unittest tests.test_poi_address -v
+.venv/Scripts/python.exe -m unittest tests.test_poi_address tests.test_geocoding -v
 # Frontend/Admin (Node 24+)
 node --test tests/administrativeAddress.test.mjs tests/zoneGeometry.test.mjs
 node node_modules/typescript/bin/tsc --noEmit

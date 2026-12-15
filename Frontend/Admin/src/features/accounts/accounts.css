@@ -76,11 +76,20 @@
 .accounts-search svg { flex: none; }
 .accounts-search input { width: 100%; min-width: 0; border: 0; outline: none; background: transparent; color: var(--foreground); }
 
-.accounts-table table { margin: 0; }
-.accounts-table th, .accounts-table td { padding: 11px 16px; vertical-align: middle; }
+.accounts-page { min-width: 0; container-type: inline-size; }
+.accounts-page .accounts-table { overflow: visible; }
+.accounts-table table { margin: 0; table-layout: fixed; width: 100%; min-width: 0; }
+.accounts-table th, .accounts-table td { padding: 11px 12px; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.accounts-table th:nth-child(1) { width: 19%; }
+.accounts-table th:nth-child(2) { width: 18%; }
+.accounts-table th:nth-child(3) { width: 14%; }
+.accounts-table th:nth-child(4) { width: 15%; }
+.accounts-table th:nth-child(5) { width: 11%; }
+.accounts-table th:nth-child(6) { width: 23%; }
 .accounts-table td { border-top: 1px solid var(--border); }
-.accounts-table th { white-space: nowrap; }
-.accounts-identity { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+.accounts-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.accounts-identity > div { min-width: 0; }
+.accounts-identity small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accounts-avatar {
   display: grid;
   place-items: center;
@@ -92,10 +101,28 @@
   font-weight: 650;
 }
 .accounts-identity small, .accounts-cell-note { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.accounts-role-badge { display: inline-block; border-radius: 99px; padding: 3px 9px; background: var(--background); color: var(--muted-foreground); white-space: nowrap; font-size: 12px; }
+.accounts-role-badge { display: inline-block; border-radius: 12px; padding: 3px 9px; background: var(--background); color: var(--muted-foreground); white-space: normal; font-size: 12px; max-width: 100%; }
 .accounts-role-badge[data-role='super_admin'] { color: #fff; background: var(--accounts-accent); }
 .accounts-role-badge[data-role='admin'] { color: #794b00; background: #ffedcc; }
 .accounts-role-badge[data-role='poi_manager'] { color: #07587e; background: #e3f2fa; }
-.accounts-table .account-row-actions { flex-wrap: nowrap; width: max-content; gap: 6px; }
-.accounts-table .account-row-actions > button { display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 30px; border-radius: 11px; padding: 4px 8px; }
+.accounts-table .account-row-actions { display: flex; flex-wrap: wrap; width: 100%; min-width: 0; gap: 6px; }
+.accounts-table .account-row-actions > button { display: inline-flex; flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: left; align-items: center; gap: 5px; min-height: 34px; border-radius: 11px; padding: 6px 8px; }
+.accounts-table .account-row-actions svg { flex-shrink: 0; }
+.accounts-table .status-badge { white-space: normal; }
 .accounts-directory > :not(header):not(.accounts-table) { margin-inline: 18px; }
+
+@container (max-width: 950px) {
+  .accounts-table table, .accounts-table tbody { display: block; }
+  .accounts-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .accounts-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 18px; border-top: 1px solid var(--border); }
+  .accounts-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .accounts-table td::before { content: attr(data-label); display: block; margin-bottom: 5px; font-size: 11px; color: var(--muted-foreground); }
+  .accounts-table td:first-child, .accounts-table td:last-child { grid-column: 1 / -1; }
+  .accounts-table td:first-child::before { display: none; }
+  .accounts-identity strong { font-size: 15px; }
+}
+@container (max-width: 440px) {
+  .accounts-table tr { grid-template-columns: minmax(0, 1fr); }
+  .accounts-filters > *, .accounts-search { width: 100%; max-width: 100%; }
+  .accounts-directory .pagination { gap: 8px; flex-wrap: wrap; }
+}

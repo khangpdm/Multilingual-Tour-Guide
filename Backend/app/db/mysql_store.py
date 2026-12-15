@@ -308,6 +308,7 @@ class MySQLDatabase:
                 cur.execute("ALTER TABLE poi_content MODIFY COLUMN introduction MEDIUMTEXT NULL")
             self._ensure_column(cur, "poi", "content_version", "INT NOT NULL DEFAULT 1")
             self._ensure_column(cur, "poi", "administrative_address", "JSON NULL")
+            cur.execute("CREATE TABLE IF NOT EXISTS admin_geocoding_cache (cache_key VARCHAR(64) CHARACTER SET ascii PRIMARY KEY,payload JSON NOT NULL,expires_at DATETIME(3) NOT NULL,KEY idx_geocoding_expiry(expires_at)) ENGINE=InnoDB")
             self._ensure_column(cur, "poi", "priority", "INT NOT NULL DEFAULT 0")
             self._ensure_column(cur, "zone", "boundary", "JSON NULL")
             self._ensure_column(cur, "zone", "names", "JSON NULL")

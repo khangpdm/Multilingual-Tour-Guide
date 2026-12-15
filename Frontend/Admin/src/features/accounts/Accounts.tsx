@@ -161,15 +161,15 @@ export function Accounts() {
                   const lockAction = account.status === 'locked' ? 'unlock' : 'lock'
                   return (
                     <tr key={account.user_id}>
-                      <td><div className="accounts-identity">
+                      <td data-label="Tài khoản"><div className="accounts-identity">
                         <span className="accounts-avatar" aria-hidden="true">{identity.trim().charAt(0).toLocaleUpperCase('vi') || '?'}</span>
-                        <div><strong>{identity}</strong><small>{account.username ? `@${account.username} · ` : ''}{account.user_id}</small></div>
+                        <div><strong>{identity}</strong><small title={`${account.username ? `@${account.username} · ` : ''}${account.user_id}`}>{account.username ? `@${account.username} · ` : ''}{account.user_id}</small></div>
                       </div></td>
-                      <td>{account.email}{pending && account.invite_expires_at && <small className="accounts-cell-note">Hạn mời {dateLabel(account.invite_expires_at)}</small>}</td>
-                      <td><span className="accounts-role-badge" data-role={account.role_id}>{roleNames.get(account.role_id) ?? account.role_id}</span></td>
-                      <td><span>{account.last_login_at ? dateLabel(account.last_login_at) : 'Chưa đăng nhập'}</span><small className="accounts-cell-note">Tạo {dateLabel(account.created_at)}</small></td>
-                      <td><Status value={displayStatus} />{pending && displayStatus === 'active' && <small className="accounts-cell-note">Chưa đặt mật khẩu lần đầu</small>}</td>
-                      <td><div className="account-row-actions">
+                      <td data-label="Liên hệ">{account.email}{pending && account.invite_expires_at && <small className="accounts-cell-note">Hạn mời {dateLabel(account.invite_expires_at)}</small>}</td>
+                      <td data-label="Vai trò"><span className="accounts-role-badge" data-role={account.role_id}>{roleNames.get(account.role_id) ?? account.role_id}</span></td>
+                      <td data-label="Hoạt động gần nhất"><span>{account.last_login_at ? dateLabel(account.last_login_at) : 'Chưa đăng nhập'}</span><small className="accounts-cell-note">Tạo {dateLabel(account.created_at)}</small></td>
+                      <td data-label="Trạng thái"><Status value={displayStatus} />{pending && displayStatus === 'active' && <small className="accounts-cell-note">Chưa đặt mật khẩu lần đầu</small>}</td>
+                      <td data-label="Hành động"><div className="account-row-actions">
                         {mode === 'live' && pending && can('user.create') && canManage && <button type="button" className="primary-button" disabled={busy} onClick={() => setReissuing(account)}>Cấp lại link</button>}
                         {can('user.edit') && (isSelf || canManage) && <button type="button" className="secondary-button" disabled={busy} onClick={() => open(account)}><Pencil size={14} aria-hidden="true" /> Sửa</button>}
                         {liveSuperAdmin && !isSelf && can('user.deactivate') && (

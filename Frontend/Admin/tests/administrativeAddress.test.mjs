@@ -27,11 +27,11 @@ test('loads wards for the matched province and returns its exact codes', async t
   const calls = []
   t.mock.method(globalThis, 'fetch', async url => {
     calls.push(url)
-    if (url.includes('/reverse?')) { assert.equal(new URL(url).searchParams.get('permanent'), 'true'); return response({ features: [feature('Hồ Chí Minh', 'Phường Bến Thành')] }) }
+    if (url.includes('/reverse?')) { assert.ok(url.startsWith('/admin/geocoding/reverse?'));  return response({ features: [feature('Hồ Chí Minh', 'Phường Bến Thành')] }) }
     return response(url.endsWith('/p/') ? provinces : { wards })
   })
   const applied = []
-  await lookupAdministrativeAddress('pk.test', { lat: 10.77, lng: 106.69 }, new LatestAddressRequest().start(), value => applied.push(value))
+  await lookupAdministrativeAddress({ lat: 10.77, lng: 106.69 }, new LatestAddressRequest().start(), value => applied.push(value))
   assert.equal(applied[0].province_code, '79')
   assert.equal(applied[0].ward_code, null)
   assert.equal(applied.at(-1).ward_code, '26734')
@@ -40,12 +40,12 @@ test('loads wards for the matched province and returns its exact codes', async t
 test('a late reverse response for A cannot overwrite B', async t => {
   const a = deferred()
   t.mock.method(globalThis, 'fetch', async url => {
-    if (url.includes('/reverse?')) return new URL(url).searchParams.get('latitude') === '10' ? a.promise : response({ features: [feature('Hà Nội', 'Phường Ba Đình')] })
+    if (url.includes('/reverse?')) return new URL(url, 'http://localhost').searchParams.get('lat') === '10' ? a.promise : response({ features: [feature('Hà Nội', 'Phường Ba Đình')] })
     return response(url.endsWith('/p/') ? provinces : { wards: [{ code: 4, name: 'Phường Ba Đình' }] })
   })
   const latest = new LatestAddressRequest(), applied = []
-  const old = lookupAdministrativeAddress('pk.test', { lat: 10, lng: 106 }, latest.start(), value => applied.push(value))
-  await lookupAdministrativeAddress('pk.test', { lat: 21, lng: 105 }, latest.start(), value => applied.push(value))
+  const old = lookupAdministrativeAddress({ lat: 10, lng: 106 }, latest.start(), value => applied.push(value))
+  await lookupAdministrativeAddress({ lat: 21, lng: 105 }, latest.start(), value => applied.push(value))
   a.resolve(response({ features: [feature('Hồ Chí Minh', 'Phường Bến Thành')] }))
   await old
   assert.ok(applied.every(value => value.province_code === '1'))
@@ -59,7 +59,7 @@ test('manual selection invalidates a pending ward response', async t => {
     started.resolve(); return slow.promise
   })
   const latest = new LatestAddressRequest(), applied = []
-  const pending = lookupAdministrativeAddress('pk.test', { lat: 10, lng: 106 }, latest.start(), value => applied.push(value))
+  const pending = lookupAdministrativeAddress({ lat: 10, lng: 106 }, latest.start(), value => applied.push(value))
   await started.promise
   latest.cancel()
   applied.push({ province_code: '1', ward_code: '4' })
@@ -70,11 +70,11 @@ test('manual selection invalidates a pending ward response', async t => {
 test('province-only and failed lookup do not silently select a ward', async t => {
   const applied = []
   t.mock.method(globalThis, 'fetch', async url => response(url.includes('/reverse?') ? { features: [feature('Hồ Chí Minh', 'Quận 1')] } : url.endsWith('/p/') ? provinces : { wards }))
-  const message = await lookupAdministrativeAddress('pk.test', { lat: 10, lng: 106 }, new LatestAddressRequest().start(), value => applied.push(value))
+  const message = await lookupAdministrativeAddress({ lat: 10, lng: 106 }, new LatestAddressRequest().start(), value => applied.push(value))
   assert.equal(applied.at(-1).ward_code, null)
   assert.match(message, /thủ công/)
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 429 }))
-  await assert.rejects(lookupAdministrativeAddress('pk.test', { lat: 10, lng: 106 }, new LatestAddressRequest().start(), () => assert.fail('No match on error')), /giới hạn/)
+  await assert.rejects(lookupAdministrativeAddress({ lat: 10, lng: 106 }, new LatestAddressRequest().start(), () => assert.fail('No match on error')), /giới hạn/)
 })
 test('list searches ignore accents/case and support multiple words', () => {
   assert.ok(matchesSearch('TIENG viet', 'vi', 'Tiếng Việt'))

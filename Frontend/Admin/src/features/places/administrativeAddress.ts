@@ -26,16 +26,19 @@ export function matchProvince(features: GeocodeFeature[], provinces: Administrat
   return uniqueMatch(features.flatMap(({ properties: p }) => [p.context?.region?.name, p.feature_type === 'region' ? p.name : undefined].filter((v): v is string => !!v)), provinces)
 }
 export function matchWard(features: GeocodeFeature[], wards: AdministrativeUnit[]) {
-  // A locality may be a district. Require an explicit Vietnamese ward-level prefix.
+  // The backend only accepts explicit ward-level names; match them within the province.
   const names = features.flatMap(({ properties: p }) => [p.context?.locality?.name, p.feature_type === 'locality' ? p.name : undefined])
     .filter((v): v is string => !!v && /^(phường|xã|đặc khu)\s+/iu.test(v.trim()))
   return uniqueMatch(names, wards)
 }
-async function json<T>(url: string, signal: AbortSignal): Promise<T> {
+async function json<T>(url: string, signal: AbortSignal, credentials?: RequestCredentials): Promise<T> {
   let response: Response
-  try { response = await fetch(url, { signal }) }
+  try { response = await fetch(url, { signal, credentials }) }
   catch (error) { if (signal.aborted) throw error; throw new Error('Không kết nối được dịch vụ địa chỉ. Vui lòng chọn hoặc nhập thủ công.') }
-  if (!response.ok) throw new Error(response.status === 429 ? 'Dịch vụ đang giới hạn lượt tra cứu. Vui lòng chọn địa chỉ thủ công.' : `Không tra cứu được địa chỉ (HTTP ${response.status}). Bạn có thể chọn thủ công.`)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.error?.message || (response.status === 429 ? 'Dịch vụ đang giới hạn lượt tra cứu. Vui lòng chọn địa chỉ thủ công.' : `Không tra cứu được địa chỉ (HTTP ${response.status}). Bạn có thể chọn thủ công.`))
+  }
   return response.json() as Promise<T>
 }
 export async function loadProvinces(signal: AbortSignal) {
@@ -48,11 +51,10 @@ export async function loadWards(province: string, signal: AbortSignal) {
   if (!Array.isArray(result.wards)) throw new Error('Chưa tải được danh sách xã/phường. Bạn có thể nhập địa chỉ chi tiết.')
   return result.wards
 }
-export async function geocode(token: string | undefined, params: Record<string, string>, signal: AbortSignal, direction: 'forward' | 'reverse') {
-  if (!token || token.startsWith('sk.')) throw new Error('Chưa cấu hình Mapbox public token. Vui lòng chọn địa chỉ thủ công.')
-  // Selected coordinates and administrative names will be saved with the POI.
-  const query = new URLSearchParams({ ...params, access_token: token, language: 'vi', permanent: 'true' })
-  const result = await json<{ features: GeocodeFeature[] }>(`https://api.mapbox.com/search/geocode/v6/${direction}?${query}`, signal)
+export async function geocode(params: Record<string, string>, signal: AbortSignal, direction: 'forward' | 'reverse') {
+  const base = ((import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '').replace(/\/$/, '')
+  const query = new URLSearchParams(direction === 'reverse' ? { lat: params.latitude, lng: params.longitude } : { q: params.q })
+  const result = await json<{ features: GeocodeFeature[] }>(`${base}/admin/geocoding/${direction === 'reverse' ? 'reverse' : 'search'}?${query}`, signal, 'include')
   return result.features
 }
 
@@ -69,12 +71,12 @@ export class LatestAddressRequest {
 }
 
 export async function lookupAdministrativeAddress(
-  token: string | undefined, location: { lat: number; lng: number },
+  location: { lat: number; lng: number },
   request: ReturnType<LatestAddressRequest['start']>,
   apply: (value: Omit<AdministrativeAddress, 'detail'>) => void,
 ) {
   const [features, provinces] = await Promise.all([
-    geocode(token, { longitude: String(location.lng), latitude: String(location.lat) }, request.signal, 'reverse'),
+    geocode({ longitude: String(location.lng), latitude: String(location.lat) }, request.signal, 'reverse'),
     loadProvinces(request.signal),
   ])
   if (!request.current()) return ''

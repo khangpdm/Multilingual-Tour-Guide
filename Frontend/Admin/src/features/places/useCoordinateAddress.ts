@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { AdministrativeAddress, Poi } from '../../admin/types'
 import { emptyAddress, LatestAddressRequest, lookupAdministrativeAddress } from './administrativeAddress'
 
-const token = (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_MAPBOX_ACCESS_TOKEN?.trim()
-
 export function useCoordinateAddress(onResult: (value: Omit<AdministrativeAddress, 'detail'>) => void) {
   const latest = useRef(new LatestAddressRequest())
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -33,7 +31,7 @@ export function useCoordinateAddress(onResult: (value: Omit<AdministrativeAddres
         }
       }, 15000)
       try {
-        const message = await lookupAdministrativeAddress(token, location, request, value => callback.current(value))
+        const message = await lookupAdministrativeAddress(location, request, value => callback.current(value))
         if (request.current()) setStatus(message)
       } catch (error) {
         if (request.current()) setStatus(error instanceof Error ? error.message : 'Không tra cứu được địa chỉ. Vui lòng chọn thủ công.')

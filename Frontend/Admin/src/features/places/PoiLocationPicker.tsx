@@ -43,7 +43,7 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
     const timeout = setTimeout(() => controller.abort(), 12000)
     setSearching(true); setResults([]); setError('')
     try {
-      const items = await geocode(mapboxToken, { q: query.trim(), country: 'vn', limit: '5' }, controller.signal, 'forward')
+      const items = await geocode({ q: query.trim(), country: 'vn', limit: '5' }, controller.signal, 'forward')
       if (searchRequest.current !== controller || controller.signal.aborted) return
       setResults(items)
       if (!items.length) setError('Không tìm thấy vị trí phù hợp. Hãy chọn trên bản đồ hoặc nhập tọa độ.')
