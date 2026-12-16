@@ -48,7 +48,7 @@ function Overview() {
   const navigate = useNavigate()
   const published = data.pois.filter(poi => poi.status === 'active')
   const missing = published.filter(poi => data.languages.some(language => language.is_active && !poi.content[language.code]?.audio_url))
-  const statusRows = [['Công khai', 'published', '#28abe3'], ['Chưa công khai', 'unpublished', '#a6dff6'], ['Đã lưu trữ', 'archived', '#536775']] as const
+  const statusRows = [['Đang hoạt động', 'active', '#28abe3'], ['Đã lưu trữ', 'archived', '#536775']] as const
   const localeRows = data.languages.filter(language => language.is_active).map(language => ({ ...language, withText: published.filter(poi => Boolean(poi.content[language.code]?.text?.trim())).length, withAudio: published.filter(poi => Boolean(poi.content[language.code]?.audio_url)).length }))
   const taskStatuses = [['Đang chờ', 'queued'], ['Đang xử lý', 'processing'], ['Hoàn tất', 'completed'], ['Thất bại', 'failed'], ['Đã hủy', 'cancelled']] as const
   const accountStatuses = [['Đang hoạt động', 'active'], ['Chờ kích hoạt', 'pending_activation'], ['Đã vô hiệu hóa', 'deactivated']] as const

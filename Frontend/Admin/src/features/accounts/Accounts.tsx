@@ -24,7 +24,7 @@ export function Accounts() {
   const [accountAction, setAccountAction] = useState<{ account: Account; action: 'lock' | 'unlock' | 'send-password-reset' } | null>(null)
   const [deactivating, setDeactivating] = useState<Account | null>(null)
   const roleLevel = (roleId: string) => data.roles.find(role => role.role_id === roleId)?.level ?? ({ super_admin: 3, admin: 2, poi_manager: 1 } as Record<string, number>)[roleId] ?? Infinity
-  const choices = data.roles.filter(role => (mode === 'demo' || ['poi_manager', 'admin', 'super_admin'].includes(role.role_id)) && role.level > 0 && (user?.role_id === 'super_admin' || role.level < level))
+  const choices = data.roles.filter(role => role.role_id !== 'local_admin' && role.level > 0 && (user?.role_id === 'super_admin' || role.level < level))
   const roleNames = new Map(data.roles.map(role => [role.role_id, role.name]))
   const roleCounts = new Map<string, number>()
   for (const account of data.accounts) {

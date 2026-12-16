@@ -7,3 +7,4 @@ __pycache__/
 /static/audio/*.mp3
 /.piper-voices/
 /tools/pmtiles/
+/.demo-data/

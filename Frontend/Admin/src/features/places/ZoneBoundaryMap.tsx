@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, CheckCircle2, Focus, Info, MapPin, MousePointer2, Pencil, Pentagon, Search, Trash2, Undo2, X } from 'lucide-react'
+import { Check, CheckCircle2, Focus, Info, MapPin, MousePointer2, Pencil, Pentagon, Trash2, Undo2, X } from 'lucide-react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { Notice } from '../../shared/ui'
 import type { Poi } from '../../admin/types'
 import { poiName } from '../../admin/store'
-import { geocode, type GeocodeFeature } from './administrativeAddress'
+import { displayAddress, emptyAddress, geocode, type GeocodeFeature } from './administrativeAddress'
+import { VietnamAddressFields } from './VietnamAddressFields'
+import { useCoordinateAddress } from './useCoordinateAddress'
 import { locationInZone, validLocation } from './location'
 import { boundaryAreaKm2, boundaryBounds, boundaryError, boundsRing, validBounds, type Vertex } from './zoneGeometry'
 
@@ -23,11 +25,24 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
   const [history, setHistory] = useState<Vertex[][]>([])
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
+  const [address, setAddress] = useState(emptyAddress)
+  const [selectedPoint, setSelectedPoint] = useState<Poi['location'] | null>(null)
+  const addressLookup = useCoordinateAddress(setAddress)
+  const query = displayAddress(address)
   const [results, setResults] = useState<SearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
   const searchRequest = useRef<AbortController | null>(null)
+  function selectPoint(location: Poi['location']) {
+    searchRequest.current?.abort()
+    setSearching(false)
+    setResults([])
+    setSearchError('')
+    setSelectedPoint(location)
+    addressLookup.locate(location)
+  }
+  const selectPointRef = useRef(selectPoint)
+  selectPointRef.current = selectPoint
   const current = useRef({ mode, disabled, vertices })
   current.current = { mode, disabled, vertices }
   const editing = mode !== 'view'
@@ -84,6 +99,12 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
       setReady(true)
     })
     instance.on('click', event => {
+      if (current.current.disabled) return
+      if (current.current.mode === 'view') {
+        const point = event.lngLat.wrap()
+        selectPointRef.current({ lng: Number(point.lng.toFixed(6)), lat: Number(point.lat.toFixed(6)) })
+        return
+      }
       if (current.current.mode !== 'draw' || current.current.disabled || current.current.vertices.length >= 499) return
       const point = event.lngLat.wrap()
       updateVertices([...current.current.vertices, [Number(point.lng.toFixed(6)), Number(point.lat.toFixed(6))]])
@@ -99,6 +120,17 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
       setReady(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!ready || !map.current || !selectedPoint || editing) return
+    const marker = new mapboxgl.Marker({ draggable: !disabled, color: '#c2410c' })
+      .setLngLat([selectedPoint.lng, selectedPoint.lat]).addTo(map.current)
+    marker.on('dragend', () => {
+      const point = marker.getLngLat().wrap()
+      selectPointRef.current({ lng: Number(point.lng.toFixed(6)), lat: Number(point.lat.toFixed(6)) })
+    })
+    return () => { marker.remove() }
+  }, [ready, selectedPoint, editing, disabled])
 
   useEffect(() => {
     const instance = map.current
@@ -158,7 +190,8 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
     searchRequest.current?.abort()
     const controller = new AbortController()
     searchRequest.current = controller
-    const timeout = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 10000)
+    addressLookup.cancel()
+    const timeout = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 45000)
     setSearching(true); setSearchError(''); setResults([])
     try {
       const features = await geocode({ q: query.trim() }, controller.signal, 'forward')
@@ -180,18 +213,21 @@ export function ZoneBoundaryMap({ bbox, boundary, pois, disabled, onChange, onEd
 
   return <section className="zone-boundary-section" aria-label="Ranh giới khu vực">
     <h3 className="zone-section-title"><span>2</span>Ranh giới khu vực</h3>
-    <p className="zone-section-description">Tìm địa điểm, vẽ vùng bao quanh và kéo các đỉnh để điều chỉnh.</p>
+    <p className="zone-section-description">Chọn tỉnh/phường để tìm vị trí, hoặc bấm bản đồ để ghim và xem địa chỉ. Ghim tra cứu không thay đổi ranh giới khu vực.</p>
+    <fieldset disabled={disabled}>
+      <VietnamAddressFields value={address} status={addressLookup.status} loading={addressLookup.loading} onChange={value => {
+        addressLookup.cancel(); searchRequest.current?.abort(); setSearching(false); setResults([]); setSearchError(''); setSelectedPoint(null); setAddress(value)
+      }} />
+    </fieldset>
     <div className="zone-map-search-row">
-      <div className="zone-map-search">
-        <Search size={17} aria-hidden="true" />
-        <input type="search" aria-label="Tìm địa chỉ hoặc địa danh trên bản đồ" placeholder="Tìm địa chỉ hoặc địa danh…" value={query} onChange={event => { searchRequest.current?.abort(); setSearching(false); setQuery(event.target.value); setResults([]); setSearchError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void search() } }} />
-        <button type="button" className="text-button" disabled={!query.trim() || searching || !ready} onClick={() => void search()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
-      </div>
+      <button type="button" className="secondary-button" disabled={disabled || !query.trim() || searching || addressLookup.loading || !ready} onClick={() => void search()}>{searching ? 'Đang tìm…' : 'Tìm địa chỉ trên bản đồ'}</button>
+      {selectedPoint && <button type="button" className="secondary-button" disabled={disabled || addressLookup.loading} onClick={() => addressLookup.locate(selectedPoint)}>Lấy lại địa chỉ theo ghim</button>}
       <button type="button" className="secondary-button" disabled={!ready} onClick={showRegion}><Focus size={16} aria-hidden="true" />Xem toàn vùng</button>
     </div>
-    {results.length > 0 && <ul className="zone-map-search-results" aria-label="Kết quả tìm địa danh">{results.map(result => <li key={result.id}><button type="button" onClick={() => { if (result.bbox?.length === 4) map.current?.fitBounds(result.bbox as [number, number, number, number], { padding: 60, maxZoom: 16 }); else map.current?.flyTo({ center: result.geometry.coordinates, zoom: 15 }); setQuery(result.properties.full_address || result.properties.name || query); setResults([]) }}><MapPin size={17} aria-hidden="true" /><span>{result.properties.full_address || result.properties.name}</span></button></li>)}</ul>}
+    {results.length > 0 && <ul className="zone-map-search-results" aria-label="Kết quả tìm địa danh">{results.map(result => <li key={result.id}><button type="button" disabled={disabled} onClick={() => { if (result.bbox?.length === 4) map.current?.fitBounds(result.bbox as [number, number, number, number], { padding: 60, maxZoom: 16 }); else map.current?.flyTo({ center: result.geometry.coordinates, zoom: 15 }); selectPoint({ lng: result.geometry.coordinates[0], lat: result.geometry.coordinates[1] }) }}><MapPin size={17} aria-hidden="true" /><span>{result.properties.full_address || result.properties.name}</span></button></li>)}</ul>}
+    {selectedPoint && <p className="address-lookup-status">Ghim tra cứu: {selectedPoint.lat.toFixed(6)}, {selectedPoint.lng.toFixed(6)}{query && ` · ${query}`}</p>}
     {searchError && <Notice>{searchError}</Notice>}
-    <small>Tra cứu địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim.</small>
+    <small>Tra cứu địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim / Photon.</small>
     {error && <Notice>{error} Bạn vẫn có thể nhập tọa độ trong Thiết lập nâng cao.</Notice>}
     <div className="zone-map-shell">
       <div className="zone-boundary-map" ref={container} role="region" aria-label="Bản đồ ranh giới khu vực. Có thể nhập tọa độ trong Thiết lập nâng cao." />

@@ -3,6 +3,7 @@ import { AdminSelect } from '../../shared/AdminSelect'
 import { Field, Notice } from '../../shared/ui'
 import type { AdministrativeAddress } from '../../admin/types'
 import { loadProvinces, loadWards, type AdministrativeUnit } from './administrativeAddress'
+import './vietnam-address.css'
 
 export function VietnamAddressFields({ value, onChange, status, loading }: {
   value: AdministrativeAddress; onChange: (value: AdministrativeAddress) => void; status?: string; loading?: boolean
@@ -51,6 +52,6 @@ export function VietnamAddressFields({ value, onChange, status, loading }: {
     <Field label="Địa chỉ chi tiết"><input maxLength={500} placeholder="Số nhà, tên đường" value={value.detail} onChange={event => onChange({ ...value, detail: event.target.value })} /></Field>
     {status && <p className="address-lookup-status" role="status" aria-busy={loading}>{status}</p>}
     {(error || wardError) && <div className="address-lookup-status"><Notice>{error || wardError} Bạn vẫn có thể nhập địa chỉ đầy đủ bằng tay.</Notice><button type="button" className="text-button" onClick={() => setRetry(value => value + 1)}>Tải lại danh mục</button></div>}
-    <small className="address-lookup-status">Danh mục hành chính: <a href="https://provinces.open-api.vn/" target="_blank" rel="noreferrer">Provinces API v2</a>. Địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim. Kiểm tra xã/phường hiện hành trước khi lưu.</small>
+    <small className="address-lookup-status">Danh mục hành chính: <a href="https://provinces.open-api.vn/" target="_blank" rel="noreferrer">Provinces API v2</a>. Địa chỉ: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors (ODbL)</a> qua Nominatim / Photon. Kiểm tra xã/phường hiện hành trước khi lưu.</small>
   </div>
 }

@@ -5,10 +5,12 @@ import { useConfirmation } from '../../shared/notifications'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, assetUrl } from '../../admin/api'
 import { emptyContent, stamp, useAdmin } from '../../admin/store'
-import type { Content, Poi } from '../../admin/types'
+import type { AdministrativeAddress, Content, Poi } from '../../admin/types'
 import { Field, Notice, Status } from '../../shared/ui'
+import { LocalizedAddressFields } from './LocalizedAddressFields'
+import { displayAddress } from './administrativeAddress'
 
-export function ContentFields({ value, onChange, hideAddress = false, hideName = false }: { value: Content; onChange: (value: Content) => void; hideAddress?: boolean; hideName?: boolean }) {
+export function ContentFields({ value, onChange, hideAddress = false, hideName = false, addressReference }: { value: Content; onChange: (value: Content) => void; hideAddress?: boolean; hideName?: boolean; addressReference?: AdministrativeAddress | null }) {
   if (hideName && hideAddress) return <>
     <div className="poi-copy-grid">
       <Field label="Kịch bản thuyết minh *"><textarea required rows={7} maxLength={5000} placeholder="Nội dung tiếng Anh được dùng để tạo audio…" value={value.text} onChange={event => onChange({ ...value, text: event.target.value })} /><small>{value.text.length}/5.000 ký tự</small></Field>
@@ -18,7 +20,7 @@ export function ContentFields({ value, onChange, hideAddress = false, hideName =
   </>
   return <>
     {!hideName && <Field label="Tên địa điểm"><input required maxLength={200} value={value.name} onChange={event => onChange({ ...value, name: event.target.value })} /></Field>}
-    {!hideAddress && <Field label="Địa chỉ theo ngôn ngữ"><input maxLength={500} value={value.address || ''} onChange={event => onChange({ ...value, address: event.target.value })} /></Field>}
+    {!hideAddress && <LocalizedAddressFields value={value.address || ''} reference={addressReference} onChange={address => onChange({ ...value, address })} />}
     <Field label="Mô tả ngắn trên thẻ địa điểm"><textarea rows={3} maxLength={5000} value={value.description || ''} onChange={event => onChange({ ...value, description: event.target.value })} /></Field>
     <Field label="Bài giới thiệu trên trang chi tiết"><textarea rows={7} maxLength={20000} value={value.introduction || ''} onChange={event => onChange({ ...value, introduction: event.target.value })} /></Field>
     <Field label="Kịch bản thuyết minh"><textarea required rows={7} maxLength={5000} value={value.text} onChange={event => onChange({ ...value, text: event.target.value })} /></Field>
@@ -39,7 +41,13 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
 
   const [unavailableAudio, setUnavailableAudio] = useState<string | null>(null)
   const current = poi.content[locale]
-  useEffect(() => { if (!dirty) { setDraft(current || emptyContent()); setBaseVersion(poi.content_version) } }, [current, dirty, poi.content_version])
+  useEffect(() => {
+    if (!dirty) {
+      const content = current || emptyContent()
+      setDraft({ ...content, address: content.address || (poi.administrative_address ? displayAddress(poi.administrative_address) : poi.content.en?.address) || '' })
+      setBaseVersion(poi.content_version)
+    }
+  }, [current, dirty, poi.content_version, poi.administrative_address, poi.content.en?.address])
   const enabled = data.languages.some(language => language.code === locale && language.is_active)
   const editable = can('poi.edit') && enabled
   const needsTranslation = locale !== 'en' && !current?.text?.trim()
@@ -122,7 +130,7 @@ export function PoiContentEditor({ poi }: { poi: Poi }) {
     {translating && <p role="status">Đang dịch kịch bản sang {data.languages.find(language => language.code === locale)?.native_name || locale}… Bạn vẫn có thể nhập thủ công.</p>}
     {translationMessage && <div role="status"><Notice>{translationMessage}</Notice>{editable && mode === 'live' && !dirty && <button type="button" className="secondary-button" onClick={() => setTranslationAttempt(value => value + 1)}>Thử dịch lại</button>}</div>}
     {locale !== 'en' && mode === 'demo' && needsTranslation && <Notice>Dịch tự động cần kết nối backend thật.</Notice>}
-    <form onSubmit={save}><fieldset disabled={!editable || busy}><ContentFields hideAddress={locale === 'en'} value={draft} onChange={value => { cancelTranslation(); setTranslationMessage(''); setDraft(value); setDirty(true) }} />{editable && <button className="primary-button" disabled={translating}>Lưu nội dung {locale.toUpperCase()}{dirty ? ' *' : ''}</button>}</fieldset></form>
+    <form onSubmit={save}><fieldset disabled={!editable || busy}><ContentFields key={locale} addressReference={poi.administrative_address} hideAddress={locale === 'en'} value={draft} onChange={value => { cancelTranslation(); setTranslationMessage(''); setDraft(value); setDirty(true) }} />{editable && <button className="primary-button" disabled={translating}>Lưu nội dung {locale.toUpperCase()}{dirty ? ' *' : ''}</button>}</fieldset></form>
     <section className="regenerate-panel"><h3>Audio của {locale.toUpperCase()}</h3>
       {current?.audio_url ? <><p>Nguồn: {current.audio_source === 'UPLOADED' ? 'MP3 tải lên' : 'TTS'}</p>{unavailableAudio === current.audio_url
         ? <Notice>Không tải được MP3. Bạn có thể tải lại file gốc hoặc tạo lại bằng TTS.</Notice>

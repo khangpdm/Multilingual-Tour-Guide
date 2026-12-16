@@ -1,0 +1,7 @@
+.vietnam-address-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.vietnam-address-fields > :nth-child(3), .address-lookup-status { grid-column: 1 / -1; }
+.address-lookup-status { margin: 4px 0 8px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
+.address-lookup-status[aria-busy="true"] { color: var(--primary-dark); }
+@media (max-width: 640px) {
+  .vietnam-address-fields { grid-template-columns: minmax(0, 1fr); }
+}

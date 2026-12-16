@@ -19,10 +19,6 @@
 .poi-position-section .poi-location-map { height: 340px; }
 .poi-location-picker .filter-row > input { flex: 1; min-width: 160px; width: auto; }
 .poi-copy-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
-.vietnam-address-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-.vietnam-address-fields > :nth-child(3), .address-lookup-status { grid-column: 1 / -1; }
-.address-lookup-status { margin: 4px 0 8px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
-.address-lookup-status[aria-busy="true"] { color: var(--primary-dark); }
 .poi-content-section { margin-top: 20px; }
 .editor-save-bar { position: sticky; bottom: -20px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 16px 0; margin-top: 20px; background: var(--card, #fff); border-top: 1px solid var(--border); }
 .editor-save-bar > div { flex: 1; min-width: 0; }
@@ -34,7 +30,6 @@
 @media (max-width: 560px) {
   .crud-dialog.dialog-wide.poi-editor-dialog, .crud-dialog.dialog-wide.tour-editor-dialog { width: calc(100vw - 16px); }
   .editor-section { padding: 14px; }
-  .vietnam-address-fields { grid-template-columns: minmax(0, 1fr); }
   .editor-save-bar { flex-wrap: wrap; bottom: -12px; }
   .editor-save-bar > div { flex-basis: 100%; }
   .editor-save-bar > button { flex: 1; }

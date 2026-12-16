@@ -16,6 +16,56 @@ SAMPLE = {'place_id': 123, 'lat': '10.780369', 'lon': '106.699167', 'display_nam
 
 
 class GeocodingTests(unittest.TestCase):
+    def test_network_failure_and_cooldown_use_fallback(self):
+        for code in ('GEOCODING_NETWORK', 'GEOCODING_PROVIDER', 'GEOCODING_COOLDOWN'):
+            result = {'features': [], 'provider': 'photon'}
+            with patch.dict(geo.settings, {'PHOTON_ENABLED': 'true'}), patch.object(geo, 'fetch_provider', side_effect=[HTTPException(503, {'code': code}), result]) as fetch:
+                self.assertEqual(geo.fetch_with_fallback('reverse', {'lat': '10', 'lon': '106'}), result)
+                self.assertEqual(fetch.call_args.kwargs, {'provider': 'photon'})
+
+    def test_disabled_or_busy_does_not_switch_provider(self):
+        for code in ('GEOCODING_DISABLED', 'GEOCODING_BUSY'):
+            with patch.object(geo, 'fetch_provider', side_effect=HTTPException(503, {'code': code})) as fetch:
+                with self.assertRaises(HTTPException):
+                    geo.fetch_with_fallback('reverse', {})
+                fetch.assert_called_once()
+
+    def test_photon_normalizes_vietnam_address_and_filters_foreign_results(self):
+        item = {'geometry': {'coordinates': [106.7056785, 10.7879816]}, 'properties': {'countrycode': 'VN', 'city': 'Thành phố Hồ Chí Minh', 'district': 'Sài Gòn', 'street': 'Nguyễn Bỉnh Khiêm'}}
+        result = geo.photon_features({'features': [item]})
+        self.assertEqual(result['features'][0]['properties']['context']['locality']['name'], 'Sài Gòn')
+        self.assertEqual(result['features'][0]['properties']['detail'], 'Nguyễn Bỉnh Khiêm')
+        item['properties']['countrycode'] = 'US'
+        self.assertEqual(geo.photon_features({'features': [item]})['features'], [])
+
+    def test_street_detail_excludes_administrative_names(self):
+        sample = {**SAMPLE, 'address': {**SAMPLE['address'], 'house_number': '2', 'road': 'Đường Nguyễn Bỉnh Khiêm'}}
+        self.assertEqual(geo.features(sample)['features'][0]['properties']['detail'], '2 Đường Nguyễn Bỉnh Khiêm')
+        self.assertEqual(geo.features(SAMPLE)['features'][0]['properties']['detail'], '')
+
+    def test_transient_network_error_retries_and_returns_address(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(SAMPLE).encode()
+        with patch.object(geo.urllib.request, 'urlopen', side_effect=[TimeoutError(), response]) as request, patch.object(geo.time, 'sleep') as sleep:
+            result = geo.read_provider(urllib.request.Request('https://example.test/reverse'))
+        self.assertEqual(result['features'][0]['properties']['context']['locality']['name'], 'Phường Sài Gòn')
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(1.1)
+
+    def test_persistent_network_error_stops_after_one_retry(self):
+        with patch.object(geo.urllib.request, 'urlopen', side_effect=TimeoutError()) as request, patch.object(geo.time, 'sleep'):
+            with self.assertRaises(TimeoutError):
+                geo.read_provider(urllib.request.Request('https://example.test/reverse'))
+        self.assertEqual(request.call_count, 2)
+
+    def test_http_rate_limit_is_not_retried(self):
+        error = urllib.error.HTTPError('https://example.test', 429, 'limited', {}, None)
+        with patch.object(geo.urllib.request, 'urlopen', side_effect=error) as request, patch.object(geo.time, 'sleep') as sleep:
+            with self.assertRaises(urllib.error.HTTPError):
+                geo.read_provider(urllib.request.Request('https://example.test/reverse'))
+        request.assert_called_once()
+        sleep.assert_not_called()
+
     def test_current_ward_is_extracted_from_suburb(self):
         result = geo.features(SAMPLE)
         context = result['features'][0]['properties']['context']
@@ -73,6 +123,7 @@ class GeocodingCacheTests(unittest.TestCase):
         db.name = 'geocoding-test'
         db.connection.side_effect = lambda: nullcontext(self.connection)
         self.enterContext(patch.object(geo, 'database', db))
+        self.enterContext(patch.dict(geo.settings, {'PHOTON_ENABLED': 'false'}))
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(SAMPLE).encode()
         self.request = self.enterContext(patch.object(geo.urllib.request, 'urlopen', return_value=response))

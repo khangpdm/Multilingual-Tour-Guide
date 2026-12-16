@@ -40,7 +40,7 @@ export function PoiLocationPicker({ value, zone, disabled, onChange }: Props) {
     searchRequest.current?.abort()
     const controller = new AbortController()
     searchRequest.current = controller
-    const timeout = setTimeout(() => controller.abort(), 12000)
+    const timeout = setTimeout(() => controller.abort(), 45000)
     setSearching(true); setResults([]); setError('')
     try {
       const items = await geocode({ q: query.trim(), country: 'vn', limit: '5' }, controller.signal, 'forward')

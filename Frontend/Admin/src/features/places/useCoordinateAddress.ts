@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AdministrativeAddress, Poi } from '../../admin/types'
 import { emptyAddress, LatestAddressRequest, lookupAdministrativeAddress } from './administrativeAddress'
 
-export function useCoordinateAddress(onResult: (value: Omit<AdministrativeAddress, 'detail'>) => void) {
+export function useCoordinateAddress(onResult: (value: AdministrativeAddress) => void) {
   const latest = useRef(new LatestAddressRequest())
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const callback = useRef(onResult)
@@ -29,7 +29,7 @@ export function useCoordinateAddress(onResult: (value: Omit<AdministrativeAddres
           setLoading(false)
           setStatus('Tra cứu quá lâu. Vui lòng chọn địa chỉ thủ công.')
         }
-      }, 15000)
+      }, 45000)
       try {
         const message = await lookupAdministrativeAddress(location, request, value => callback.current(value))
         if (request.current()) setStatus(message)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { displayAddress, emptyAddress, LatestAddressRequest, lookupAdministrativeAddress, matchProvince, matchWard } from '../src/features/places/administrativeAddress.ts'
+import { displayAddress, emptyAddress, localizedAddress, LatestAddressRequest, lookupAdministrativeAddress, matchProvince, matchWard } from '../src/features/places/administrativeAddress.ts'
 import { matchesSearch } from '../src/shared/search.ts'
 
 const provinces = [{ code: 79, name: 'Thành phố Hồ Chí Minh' }, { code: 1, name: 'Thành phố Hà Nội' }]
@@ -8,6 +8,35 @@ const wards = [{ code: 26734, name: 'Phường Bến Thành' }, { code: 26700, n
 const feature = (province, ward, type = 'locality') => ({ geometry: { coordinates: [106.69, 10.77] }, properties: { context: { region: { name: province }, [type]: { name: ward } } } })
 const response = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } })
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
+
+test('Photon bare district must match exactly one current ward in the province', () => {
+  const item = feature('Hồ Chí Minh', 'Bến Thành')
+  item.properties.provider = 'photon'
+  assert.equal(matchWard([item], wards)?.code, 26734)
+  assert.equal(matchWard([item], [...wards, {code: 99, name: 'Xã Bến Thành'}]), undefined)
+  item.properties.context.locality.name = 'Quận 1'
+  assert.equal(matchWard([item], wards), undefined)
+})
+
+test('localized address reuses exact administrative suffix without duplicating it or rewriting translations', () => {
+  const reference = { province_code: '79', province_name: 'Thành phố Hồ Chí Minh', ward_code: '26734', ward_name: 'Phường Bến Thành', detail: '12 Example St' }
+  const full = displayAddress(reference)
+  assert.deepEqual(localizedAddress(full, reference), reference)
+  assert.equal(displayAddress(localizedAddress(full, reference)), full)
+  const translated = '12 Example St, Ben Thanh Ward, Ho Chi Minh City'
+  assert.deepEqual(localizedAddress(translated, reference), emptyAddress(translated))
+  assert.deepEqual(localizedAddress('Old free-text address'), emptyAddress('Old free-text address'))
+})
+
+test('pin lookup fills street detail together with current province and ward', async t => {
+  const item = feature('Hồ Chí Minh', 'Phường Bến Thành')
+  item.properties.detail = '12 Example St'
+  t.mock.method(globalThis, 'fetch', async url => response(url.includes('/reverse?') ? { features: [item] } : url.endsWith('/p/') ? provinces : { wards }))
+  const applied = []
+  await lookupAdministrativeAddress({ lat: 10.77, lng: 106.69 }, new LatestAddressRequest().start(), value => applied.push(value))
+  assert.equal(applied.at(-1).detail, '12 Example St')
+  assert.equal(applied.at(-1).ward_code, '26734')
+})
 
 test('matches exact current units, normalized accents, and special zones', () => {
   assert.equal(matchProvince([feature('Ho Chi Minh', '')], provinces)?.code, 79)

@@ -32,7 +32,9 @@ function AuditValue({ path, value, data }: { path: string; value: unknown; data:
   return <>{text}</>
 }
 
-function targetLabel(log: Audit, data: Data) {
+export function targetLabel(log: Audit, data: Data) {
+  const tour = data.tours.find(item => item.tour_id === log.target_id)
+  if (tour) return tour.name
   const poi = data.pois.find(item => item.poi_id === log.target_id)
   if (poi) return poiName(poi)
   const zone = data.zones.find(item => item.zone_id === log.target_id)
@@ -44,7 +46,11 @@ function targetLabel(log: Audit, data: Data) {
   const language = data.languages.find(item => item.code === log.target_id)
   if (language) return language.native_name
   if (log.target_id === 'geofence_radius_m') return 'Bán kính nhận diện chung'
-  if (log.action.startsWith('offline.')) return 'Gói offline'
+  if (log.action.startsWith('offline.') || log.action.startsWith('offline_pack.')) {
+    const related = [log, ...data.audit].find(item => item.target_id === log.target_id && item.after && typeof item.after === 'object' && 'version' in item.after)
+    const version = related?.after && typeof related.after === 'object' && 'version' in related.after ? related.after.version : null
+    return version ? `Gói offline · Phiên bản ${version}` : 'Gói offline'
+  }
   if (log.action.startsWith('audio.')) return 'Tác vụ audio'
   if (log.action.startsWith('poi.')) return 'Địa điểm không còn trong danh sách'
   return 'Đối tượng được ghi nhận trong nhật ký'

@@ -8,7 +8,8 @@ The map still uses Mapbox, but POI reverse lookup and explicit address search
 - `GET /admin/geocoding/reverse?lat=...&lng=...`
 - `GET /admin/geocoding/search?q=...`
 
-Both require `poi.view`. The backend uses Nominatim/OpenStreetMap; no geocoding
+Both require `poi.view`. The backend uses Nominatim/OpenStreetMap with Photon
+fallback on network/provider failures and Nominatim cooldown. No geocoding
 API key or Mapbox payment method is required. The public Nominatim service is
 only suitable for light usage, has no availability guarantee, and requires:
 https://operations.osmfoundation.org/policies/nominatim/
@@ -17,7 +18,8 @@ https://operations.osmfoundation.org/policies/nominatim/
   serializes calls across workers/instances sharing this database; a persistent
   gate spaces requests by at least 1.1 seconds. Busy callers receive a readable
   retry message. Provider failures set a shared cooldown (at least 60 seconds for
-  HTTP errors, honoring numeric Retry-After up to 1 hour). No automatic retries.
+  HTTP errors, honoring numeric Retry-After up to 1 hour). Network failures get
+  one retry after 1.1 seconds while holding the shared lock; HTTP errors are not retried.
 - Persistent seven-day MySQL result cache, including empty matches. Repeated
   identical queries/coordinates use cache without consuming a provider request.
 - Identifying User-Agent, explicit user actions only (search button/Enter;
@@ -34,6 +36,16 @@ releasing a new frontend. For larger deployments use a compatible dedicated or
 self-hosted Nominatim instance. Instances of this app must share the database/rate
 gate; independent databases must not independently consume the same public quota.
 `VITE_MAPBOX_ACCESS_TOKEN` remains a public pk. token for map rendering only.
+
+`PHOTON_ENABLED` defaults to true; `PHOTON_BASE_URL` defaults to
+https://photon.komoot.io (HTTPS required). Photon has a separate shared rate
+gate, lock and seven-day cache; public service availability is not guaranteed.
+See https://github.com/komoot/photon for deployment and public-service guidance.
+Disabling Nominatim disables lookups entirely. Authentication errors, local busy
+locks and invalid configuration do not trigger fallback. Photon results outside
+Vietnam are excluded. Its district candidate may omit the ward prefix, so it
+must match exactly one current ward in the selected province catalog; ambiguous
+or obsolete names stay unselected. No fuzzy matching or inferred merger aliases.
 
 ## Matching
 
@@ -74,8 +86,23 @@ coordinate confirmation share one callback. Opening/re-rendering an editor does
 not trigger reverse lookup. Changes debounce for 450ms, clear old administrative
 selections, and abort/invalidate the prior request, including its ward-loading
 stage. Manual edits cancel pending lookup until the next coordinate change.
-Detail text is preserved. Timeout is 15 seconds, and ward-list reads are guarded
+Selecting a new pin also replaces detail with the returned house number/road,
+or clears it if unavailable, so a previous street is not attached to a new pin.
+Timeout is 45 seconds to allow provider fallback, and ward-list reads are guarded
 against stale province changes. Unmount aborts requests/timers.
+
+## Shared Admin address controls
+
+The POI editor, localized-content address editor and zone map search use the
+same Provinces API v2 province/ward selector. Localized addresses remain strings
+saved for the selected locale; existing translations are preserved. Empty locale
+addresses default to the POI address. Editors can explicitly copy the POI address
+or adjust its translated display text without changing the POI's shared location.
+
+The zone map supports a draggable lookup pin in view mode and province/ward
+search. Its lookup address is temporary navigation state, not a zone address or
+boundary. Draw/edit gestures continue to edit vertices without geocoding each
+vertex. Pin movement cancels older lookups. Manual selection cancels the lookup.
 
 ## Migration
 
