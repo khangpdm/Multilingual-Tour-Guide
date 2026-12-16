@@ -62,7 +62,7 @@ def release_record(release_id):
             release["outdated"] = True
     elif release["status"] in {"ready", "published"} and release["common_sha256"]:
         try:
-            _, checksum = snapshot_common(release["zone_id"])
+            checksum = snapshot_common(release["zone_id"])["source_hash"]
             release["outdated"] = checksum != release["source_hash"]
         except HTTPException:
             release["outdated"] = True
@@ -70,7 +70,7 @@ def release_record(release_id):
         language["outdated"] = False
         if release["status"] in {"ready", "published"} and language["status"] == "ready" and language.get("source_hash"):
             try:
-                _, checksum = snapshot_language(release["zone_id"], language["language_code"])
+                checksum = snapshot_language(release["zone_id"], language["language_code"])["source_hash"]
                 language["outdated"] = checksum != language["source_hash"]
             except HTTPException:
                 language["outdated"] = True
@@ -705,11 +705,11 @@ def publish_prd_release_endpoint(release_id: str, user=Depends(require("offline_
         shards = [item for item in release["languages"] if item["status"] == "ready" and artifact_is_valid(release_id, item["language_code"], item["sha256"], item["size_bytes"])]
         if not shards:
             fail(409, "RELEASE_NOT_READY", "Release needs a valid Common Pack and at least one ready Language Shard.")
-        _, common_hash = snapshot_common(release["zone_id"])
+        common_hash = snapshot_common(release["zone_id"])["source_hash"]
         if common_hash != release["source_hash"]:
             fail(409, "STALE_PACK", "Common source changed. Rebuild the Common Pack before publishing.")
         for shard in shards:
-            _, shard_hash = snapshot_language(release["zone_id"], shard["language_code"])
+            shard_hash = snapshot_language(release["zone_id"], shard["language_code"])["source_hash"]
             if shard.get("source_hash") and shard_hash != shard["source_hash"]:
                 fail(409, "STALE_PACK", f"The {shard['language_code']} source changed. Rebuild that shard before publishing.")
         with database.connection() as connection, connection.cursor() as cursor:
