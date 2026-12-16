@@ -2,7 +2,7 @@ import type { AdministrativeAddress } from '../../admin/types'
 
 export type AdministrativeUnit = { code: number; name: string }
 export type GeocodeFeature = { id?: string; geometry: { coordinates: [number, number] }; properties: {
-  name?: string; full_address?: string; feature_type?: string;
+  name?: string; full_address?: string; feature_type?: string; detail?: string; provider?: string;
   context?: Record<string, { name?: string }>
 } }
 const catalog = 'https://provinces.open-api.vn/api/v2'
@@ -12,6 +12,14 @@ export function emptyAddress(detail = ''): AdministrativeAddress {
 }
 export function displayAddress(value: AdministrativeAddress): string {
   return [value.detail.trim(), value.ward_name, value.province_name].filter(Boolean).join(', ')
+}
+export function localizedAddress(value: string, reference?: AdministrativeAddress | null): AdministrativeAddress {
+  if (!reference) return emptyAddress(value)
+  const suffix = [reference.ward_name, reference.province_name].filter(Boolean).join(', ')
+  if (suffix && (value === suffix || value.endsWith(', ' + suffix))) {
+    return { ...reference, detail: value === suffix ? '' : value.slice(0, -suffix.length - 2) }
+  }
+  return emptyAddress(value)
 }
 export function normalizeUnit(value: string): string {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/đ/g, 'd')
@@ -27,8 +35,8 @@ export function matchProvince(features: GeocodeFeature[], provinces: Administrat
 }
 export function matchWard(features: GeocodeFeature[], wards: AdministrativeUnit[]) {
   // The backend only accepts explicit ward-level names; match them within the province.
-  const names = features.flatMap(({ properties: p }) => [p.context?.locality?.name, p.feature_type === 'locality' ? p.name : undefined])
-    .filter((v): v is string => !!v && /^(phường|xã|đặc khu)\s+/iu.test(v.trim()))
+  const names = features.flatMap(({ properties: p }) => [p.context?.locality?.name, p.feature_type === 'locality' ? p.name : undefined]
+    .filter((v): v is string => !!v && (p.provider === 'photon' || /^(phường|xã|đặc khu)\s+/iu.test(v.trim()))))
   return uniqueMatch(names, wards)
 }
 async function json<T>(url: string, signal: AbortSignal, credentials?: RequestCredentials): Promise<T> {
@@ -73,16 +81,18 @@ export class LatestAddressRequest {
 export async function lookupAdministrativeAddress(
   location: { lat: number; lng: number },
   request: ReturnType<LatestAddressRequest['start']>,
-  apply: (value: Omit<AdministrativeAddress, 'detail'>) => void,
+  apply: (value: AdministrativeAddress) => void,
 ) {
   const [features, provinces] = await Promise.all([
     geocode({ longitude: String(location.lng), latitude: String(location.lat) }, request.signal, 'reverse'),
     loadProvinces(request.signal),
   ])
   if (!request.current()) return ''
+  const detail = features[0]?.properties.detail ?? ''
   const province = matchProvince(features, provinces)
+  if (!province && detail) apply(emptyAddress(detail))
   if (!province) return 'Chưa khớp được tỉnh/thành hiện hành. Vui lòng chọn thủ công.'
-  const address = { ...emptyAddress(), province_code: String(province.code), province_name: province.name }
+  const address = { ...emptyAddress(detail), province_code: String(province.code), province_name: province.name }
   apply(address)
   const wards = await loadWards(String(province.code), request.signal)
   if (!request.current()) return ''

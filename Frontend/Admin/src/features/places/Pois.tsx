@@ -99,7 +99,7 @@ export function PoiEditor({ id }: { id: string }) {
       return { ...current, administrative_address: next, content: { ...current.content, en: { ...(current.content.en || emptyContent()), address: displayAddress(next) } } }
     })
   }
-  const addressLookup = useCoordinateAddress(address => updateAddress(address))
+  const addressLookup = useCoordinateAddress(address => updateAddress(address, address.detail))
   function chooseLocation(location: Poi['location']) {
     if (!validLocation(location) || (location.lat === draft.location.lat && location.lng === draft.location.lng)) return
     setDraft(current => ({ ...current, location }))
@@ -179,6 +179,7 @@ export function PoiEditor({ id }: { id: string }) {
               <div className="editor-section-heading"><span>02</span><div><h3>Vị trí & địa chỉ</h3><p>Ghim trong đường viền khu vực. Địa chỉ sẽ được gợi ý theo tọa độ.</p></div></div>
               <PoiLocationPicker value={draft.location} zone={selectedZone} disabled={!editable || busy || !selectedZone?.is_active} onChange={chooseLocation} />
               <VietnamAddressFields value={draft.administrative_address ?? emptyAddress(draft.content.en?.address ?? '')} status={addressLookup.status} loading={addressLookup.loading} onChange={address => { addressLookup.cancel(); updateAddress(address, address.detail) }} />
+              <button type="button" className="secondary-button" disabled={addressLookup.loading || !validLocation(draft.location)} onClick={() => addressLookup.locate(draft.location)}>Lấy lại địa chỉ theo vị trí</button>
             </section>
           </div>
           {!original && <section className="editor-section poi-content-section"><div className="editor-section-heading"><span>03</span><div><h3>Nội dung tiếng Anh</h3><p>Tên và kịch bản là bắt buộc. Có thể bổ sung ảnh và các ngôn ngữ khác sau khi tạo.</p></div></div>

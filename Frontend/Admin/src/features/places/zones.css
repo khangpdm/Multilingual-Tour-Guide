@@ -37,7 +37,7 @@
 .zone-editor-related > button { justify-content: flex-start; font-size: 12px; }
 .zone-editor-map-column, .zone-boundary-section { min-width: 0; }
 .zone-section-description { margin: 0 0 18px; font-size: 12px; color: var(--muted-foreground); line-height: 1.7; }
-.zone-map-search-row { display: flex; align-items: stretch; gap: 10px; margin-bottom: 14px; }
+.zone-map-search-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-bottom: 14px; }
 .zone-map-search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--muted-foreground); }
 .zone-map-search > svg { flex-shrink: 0; }
 .zone-map-search input { width: 100%; min-width: 0; border: 0; padding: 9px 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
